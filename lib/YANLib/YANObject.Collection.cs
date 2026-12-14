@@ -9,6 +9,8 @@ namespace YANLib;
 /// <remarks>
 /// This partial class extends <see cref="YANObject"/> with methods for working with collections of objects.
 /// It includes methods for checking null values, default values, and manipulating properties across collections.
+/// Every method enumerates its input collection at most once and stops as soon as the answer is known, so a single-pass source (a generator,
+/// <c>BlockingCollection&lt;T&gt;.GetConsumingEnumerable()</c>) loses no item to an emptiness check; a sequence of property names is read once, too.
 /// </remarks>
 public static partial class YANObject
 {
@@ -278,6 +280,7 @@ public static partial class YANObject
     /// Each object is converted as by <see cref="ChangeTimeZoneAllProperty{T}(T, object?, object?)"/>; an object that is reached several times
     /// (listed twice, or shared by several elements) is converted once.
     /// </remarks>
+    /// <exception cref="InvalidOperationException">The walk from an element followed a path more than 1 000 000 levels deep: the object graph never ends.</exception>
     [DebuggerHidden]
     [DebuggerStepThrough]
     public static IEnumerable<T?>? ChangeTimeZoneAllProperties<T>(this IEnumerable<T?>? input, object? tzSrc = null, object? tzDst = null) where T : class => input.ChangeTimeZoneAllPropertiesImplement(tzSrc, tzDst);

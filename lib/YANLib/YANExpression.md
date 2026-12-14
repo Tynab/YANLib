@@ -15,12 +15,12 @@ The library offers several key capabilities:
 - **Property Access**: Create strongly-typed expressions for accessing properties on objects
 - **Type Safety**: Generate expressions with proper type information
 - **Value Type Handling**: Automatic boxing of value types to object
-- **Parameterless Methods**: A name that matches no property but a public parameterless instance method with a return value builds a call (`p => p.GetFullName()`)
+- **Properties Only**: Only properties are resolved; a name that matches no property throws `ArgumentException`, even when the type has a method of that name (`GetType`, `ToString`, `GetFullName`), so a resulting expression never invokes a method
 - **Name Lookup**: Readable, non-indexer public instance properties, inherited ones included; an exact (case-sensitive) match wins over a case-insensitive one, and for a property hidden with `new` the most-derived one is used
 
 ### Performance Optimization
 
-- **Expression Caching**: Automatically cache the generated expression trees (per type, parameter name and property name)
+- **Expression Caching**: Automatically cache the generated expression trees (per type, parameter name and resolved property)
 - **Reuse**: Efficiently reuse expressions for the same property across multiple calls
 - **Minimal Overhead**: Reflection runs once per cached expression; compile the expression once and keep the delegate
 
@@ -206,9 +206,13 @@ bool areDifferentTypes = object.ReferenceEquals(expr1, customerExpr); // Returns
 ```
 
 
+## Changes in 9.0.0
+
+- Properties only: a name that matches no property throws `ArgumentException`. 8.4 built a call for a name that matched a public parameterless method (`PropertyExpression<Foo>("x", "GetType")` was `x => x.GetType()`); 8.3.3 built a broken constant `System.Reflection.RuntimeMethodInfo` expression for it.
+- The cache is keyed by the parameter name and the property the name resolves to, not by the raw name: `"Name"`, `"name"` and `"NAME"` return the same instance, and the case variants of a name no longer add cache entries.
+
 ## Changes since 8.3.3
 
-- A name that matches a parameterless method now builds a call: `PropertyExpression<Person>("p", "GetFullName")` is `p => p.GetFullName()` (it was a constant `System.Reflection.RuntimeMethodInfo` type). Methods returning `void`, by-ref or by-ref-like values and generic methods throw `ArgumentException`.
 - The cache key includes the parameter name: `("x", "Name")` followed by `("u", "Name")` returns `u => u.Name` (it returned the cached `x => x.Name`). Concurrent first calls for the same key return the same instance.
 - Properties hidden with `new` and properties whose names differ only in case no longer throw `AmbiguousMatchException`: the most-derived property and the exact-case match win. The indexer `Item` is not treated as a property.
 - The cache holds its types weakly (a `ConditionalWeakTable` keyed by type): calling `PropertyExpression<T>` with a type of a collectible `AssemblyLoadContext` (a plugin) no longer keeps that context from unloading, and the type's cached expressions go with it.
@@ -216,9 +220,9 @@ bool areDifferentTypes = object.ReferenceEquals(expr1, customerExpr); // Returns
 
 ## Performance Considerations
 
-- **Expression Caching**: The library caches expression trees by type, parameter name and property name, so repeated calls skip the reflection and return the same instance
+- **Expression Caching**: The library caches expression trees by type, parameter name and resolved property, so repeated calls skip building the tree and return the same instance (the name is still matched against the type's cached property list on every call)
 - **Compilation Cost**: The cache holds expression trees, not compiled delegates; `Compile()` is relatively expensive and runs on every call to it, so compile once and keep the delegate
-- **Memory Usage**: Cached expressions are kept per type in a `ConditionalWeakTable`, which holds the type weakly, so the expressions of a type of a collectible `AssemblyLoadContext` are released when it unloads; for any other type they stay for the life of the process. Within a type the cache (a `ConcurrentDictionary`) is never trimmed, so it grows with every distinct parameter/property name pair that builds an expression (a name that matches nothing throws and is not cached); validate untrusted names (e.g. with `IsValidField<T>()`) before passing them
+- **Memory Usage**: Cached expressions are kept per type in a `ConditionalWeakTable`, which holds the type weakly, so the expressions of a type of a collectible `AssemblyLoadContext` are released when it unloads; for any other type they stay for the life of the process. Within a type the cache (a `ConcurrentDictionary`) is never trimmed, but it holds at most one entry per property and parameter name: spellings of a property that differ only in case share an entry, and a name that matches nothing throws and is not cached
 - **Thread Safety**: The caching mechanism is thread-safe (`ConditionalWeakTable.GetValue`, then `ConcurrentDictionary.GetOrAdd`): concurrent first calls for the same key all receive the same instance
 - **Debugging Support**: The thin public facade is marked `DebuggerHidden` and `DebuggerStepThrough`, so the debugger steps from your code straight into the implementation (`YANLib.Implementation`), whose code you can step through
 
@@ -226,9 +230,9 @@ bool areDifferentTypes = object.ReferenceEquals(expr1, customerExpr); // Returns
 ## Implementation Details
 
 - **Expression Trees**: Uses the Expression API from `System.Linq.Expressions` to build property access expressions
-- **Caching Strategy**: Uses a `ConditionalWeakTable<Type, ConcurrentDictionary<(string ParameterName, string PropertyName), LambdaExpression>>` for thread-safe caching that holds the types weakly
+- **Caching Strategy**: Uses a `ConditionalWeakTable<Type, ConcurrentDictionary<(string ParameterName, PropertyInfo Property), LambdaExpression>>` for thread-safe caching that holds the types weakly
 - **Value Type Handling**: Automatically converts value types to `object` using `Expression.Convert`
-- **Reflection**: Uses reflection to find the property (or parameterless method) when an expression is first built
+- **Reflection**: Resolves the name against the type's cached property list on every call, and builds the expression only on a cache miss
 - **Error Handling**: Provides detailed error messages for common issues like null/empty names or non-existent properties
 
 
@@ -247,11 +251,11 @@ The library provides focused coverage of expression operations:
 ## Technical Details
 
 - **Expression Building**: Uses `System.Linq.Expressions` to dynamically build property access expressions at runtime
-- **Expression Caching**: Implements a thread-safe caching mechanism using `ConditionalWeakTable<Type, ConcurrentDictionary<(string ParameterName, string PropertyName), LambdaExpression>>` to store and reuse expression trees
-- **Cache Key Structure**: Uses the object type (held weakly), then a tuple of `(string, string)` combining the parameter name and property name, as the cache key
+- **Expression Caching**: Implements a thread-safe caching mechanism using `ConditionalWeakTable<Type, ConcurrentDictionary<(string ParameterName, PropertyInfo Property), LambdaExpression>>` to store and reuse expression trees
+- **Cache Key Structure**: Uses the object type (held weakly), then a tuple of `(string, PropertyInfo)` combining the parameter name and the resolved property, as the cache key
 - **Parameter Naming**: Supports custom parameter names in expressions (e.g., `p => p.PropertyName` vs `x => x.PropertyName`)
 - **Type Handling**: Automatically handles boxing/unboxing for value types when converting to/from `object`
 - **Property Validation**: Performs validation to ensure properties exist on the target type before building expressions
 - **Reflection Usage**: Uses reflection only when an expression is first built; callers compile the expression tree into a delegate
 - **Thread Safety**: All operations are thread-safe, allowing concurrent access from multiple threads
-- **Memory Management**: Shares one expression tree per type/parameter/property combination; entries are never evicted
+- **Memory Management**: Shares one expression tree per type/parameter name/resolved property combination; entries are never evicted

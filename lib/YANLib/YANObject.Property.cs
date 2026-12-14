@@ -13,6 +13,8 @@ namespace YANLib;
 /// The checks use the public instance properties of each object's runtime type, inherited ones included; indexers and write-only properties are skipped,
 /// for a property hidden with <c>new</c> only the most-derived one is used, and value types are compared with <c>default(T)</c>.
 /// The <c>names</c> overloads match property names case-sensitively.
+/// Every collection input, and every <c>names</c> sequence, is enumerated at most once: a <c>names</c> sequence that is not an <see cref="ICollection{T}"/>
+/// (a generator, a single-pass source) is copied into an array first, so a single-pass source loses no item to an emptiness check.
 /// </remarks>
 public static partial class YANObject
 {

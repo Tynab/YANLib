@@ -24,18 +24,18 @@ public static partial class YANExpression
     /// This method creates an expression of the form: <c>x => x.PropertyName</c> where x is the parameter name.
     /// The property is looked up among the readable, non-indexer public instance properties of <typeparamref name="T"/>, inherited ones included:
     /// an exact (case-sensitive) match wins over a case-insensitive one, and for a property hidden with <c>new</c> the most-derived one is used.
-    /// If no property matches, a public parameterless instance method with a return value and that name is called instead (<c>x => x.Method()</c>),
-    /// e.g. <c>ToString</c> or <c>GetType</c>; validate untrusted names (such as user-supplied sort fields) with
-    /// <see cref="YANObject.IsValidField{T}(string)"/> first.
+    /// Only properties are resolved: a name that matches no property throws <see cref="ArgumentException"/>, even when <typeparamref name="T"/> has a method of that
+    /// name (such as <c>ToString</c> or <c>GetType</c>), so no method is ever invoked by the resulting expression. Untrusted names (such as user-supplied sort fields)
+    /// can still be checked with <see cref="YANObject.IsValidField{T}(string)"/> first.
     /// If the property is a value type, it will be automatically boxed to an object.
-    /// The expression tree (not a compiled delegate) is cached per type, parameter name and property name, so repeated calls return the same instance;
-    /// <see cref="LambdaExpression.Compile()"/> is not cached. Within a type the cache is never trimmed and grows with every distinct parameter-name and
-    /// property-name pair that builds an expression (a name that matches nothing throws and is not cached); the type itself is held weakly, so the cached
-    /// expressions of a type of a collectible <c>AssemblyLoadContext</c> are released when that context unloads.
+    /// The expression tree (not a compiled delegate) is cached per type, parameter name and resolved property, so repeated calls return the same instance, and
+    /// names that differ only in case and resolve to the same property share one entry; <see cref="LambdaExpression.Compile()"/> is not cached. Within a type the
+    /// cache holds at most one expression per property and parameter name (a name that matches nothing throws and is not cached); the type itself is held weakly,
+    /// so the cached expressions of a type of a collectible <c>AssemblyLoadContext</c> are released when that context unloads.
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// Thrown when <paramref name="parameterName"/> or <paramref name="propertyName"/> is null or whitespace,
-    /// or when neither a property nor a suitable parameterless method with the specified name exists on type <typeparamref name="T"/>.
+    /// or when no readable, non-indexer public instance property with the specified name exists on type <typeparamref name="T"/>.
     /// </exception>
     [DebuggerHidden]
     [DebuggerStepThrough]

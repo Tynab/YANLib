@@ -9,6 +9,8 @@ namespace YANLib;
 /// <remarks>
 /// This class contains methods for converting collections of objects to arrays, lists, hash sets, dictionaries, and lookups
 /// of specific types. It supports both generic and non-generic collections, as well as arrays.
+/// Every method enumerates its input at most once, so a single-pass source (a generator, <c>BlockingCollection&lt;T&gt;.GetConsumingEnumerable()</c>)
+/// is converted whole and its generator runs once; a <c>null</c> input gives an empty collection without enumerating anything.
 /// </remarks>
 public static partial class YANEnumerable
 {

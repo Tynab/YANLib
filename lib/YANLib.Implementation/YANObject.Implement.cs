@@ -21,6 +21,8 @@ internal static partial class YANObject
 
     // A boxed bool (the values of a ConditionalWeakTable are references): whether Copy rejects a runtime type that it does not construct.
     private static readonly ConditionalWeakTable<Type, object> CopyCollectionCache = new();
+    private static readonly ConditionalWeakTable<Type, PropertyInfo[]> CollectionCopyPropertyCache = new();
+    private static readonly ConditionalWeakTable<Type, Action<object, object>?> CollectionItemAdderCache = new();
 
     #region Private
 
@@ -134,9 +136,53 @@ internal static partial class YANObject
 
     internal static bool IsNotNullEmptyImplement<T>([NotNullWhen(true)] this IEnumerable<T>? input) => input is not null && input.Any();
 
+    /// <summary>
+    /// Whether <paramref name="input"/> is not <c>null</c>, not empty, and every element satisfies <paramref name="predicate"/>, enumerating it once and
+    /// stopping at the first element that does not: the single-pass form of <c>input.IsNotNullEmpty() &amp;&amp; input.All(predicate)</c>.
+    /// </summary>
+    internal static bool IsNotEmptyAllImplement<T>([NotNullWhen(true)] this IEnumerable<T>? input, Func<T, bool> predicate)
+    {
+        if (input is null)
+        {
+            return false;
+        }
+
+        using var enumerator = input.GetEnumerator();
+
+        if (!enumerator.MoveNext())
+        {
+            return false;
+        }
+
+        do
+        {
+            if (!predicate(enumerator.Current))
+            {
+                return false;
+            }
+        }
+        while (enumerator.MoveNext());
+
+        return true;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="input"/> is not <c>null</c> and some element satisfies <paramref name="predicate"/>, enumerating it once and stopping at
+    /// the first element that does: the single-pass form of <c>input.IsNotNullEmpty() &amp;&amp; input.Any(predicate)</c> (an empty sequence has no such element).
+    /// </summary>
+    internal static bool IsNotNullAnyImplement<T>([NotNullWhen(true)] this IEnumerable<T>? input, Func<T, bool> predicate) => input is not null && input.Any(predicate);
+
     #endregion
 
     #region ChangeTimeZoneAllProperty
+
+    /// <summary>
+    /// The deepest path from the root that the walk follows (the root is level 1). A graph whose path from the root grows past it, such as a getter that
+    /// returns a new object on every call whose type leads back to itself, makes the walk throw <see cref="InvalidOperationException"/> instead of
+    /// running until memory runs out. Each object is walked once and has finitely many properties, so only a graph that never ends can grow its depth
+    /// without bound; the limit is far above the depth that 8.3.3 handled before it overflowed the stack (about 3 000 levels on a 1 MB thread, 30 000 on the main thread).
+    /// </summary>
+    internal const int ChangeTimeZoneMaxDepth = 1_000_000;
 
     internal static T? ChangeTimeZoneAllPropertyImplement<T>(this T? input, object? tzSrc = null, object? tzDst = null) where T : class
     {
@@ -154,7 +200,8 @@ internal static partial class YANObject
     /// boxed struct) is walked, and written back (<see cref="TimeZoneNode.Complete"/>), before the next property or item of its owner is read.
     /// The values being walked are kept on the work stack <paramref name="pending"/> (empty on entry and on return), one per level of the path from
     /// <paramref name="root"/>, each with the position where its walk resumes, instead of on the call stack, so the depth of the graph (a long linked
-    /// list, a deep tree, a chain of structs) is not limited by the call stack.
+    /// list, a deep tree, a chain of structs) is not limited by the call stack. A path deeper than <see cref="ChangeTimeZoneMaxDepth"/> levels throws
+    /// <see cref="InvalidOperationException"/> (the values already converted stay converted, but the pending write-backs are not made).
     /// </summary>
     private static void ChangeTimeZoneRoot(object root, object? tzSrc, object? tzDst, HashSet<object> visited, List<TimeZoneNode> pending)
     {
@@ -171,6 +218,13 @@ internal static partial class YANObject
 
             if (ChangeTimeZoneNext(node, tzSrc, tzDst, visited) is { } child)
             {
+                if (pending.Count >= ChangeTimeZoneMaxDepth)
+                {
+                    throw new InvalidOperationException($"ChangeTimeZoneAllProperty followed a path more than {ChangeTimeZoneMaxDepth} levels deep from the {root.GetType()} "
+                        + $"it was given, at a {child.Value.GetType()}: the object graph appears never to end, for example a getter that returns a new object on every "
+                        + "call whose type leads back to itself. No value is written back.");
+                }
+
                 pending.Add(child);
             }
             else
@@ -308,7 +362,15 @@ internal static partial class YANObject
                 }
             }
 
-            return null;
+            if (node.Properties is null)
+            {
+                return null;
+            }
+
+            // The elements of a collection that is not a list (see ChangeTimeZoneStart) are done; its own properties are read next.
+            node.Items = null;
+            node.Position = 0;
+            node.End = -1;
         }
 
         if (node.Properties is not { } props)
@@ -472,6 +534,14 @@ internal static partial class YANObject
             return;
         }
 
+        if (GetTimeZoneElements(type) is { } getElements && getElements(input) is { Length: > 0 } elements)
+        {
+            // The reference-typed values of a dictionary, or the reference-typed elements of another collection (a HashSet<T>, a Queue<T>, a
+            // LinkedList<T>, ...), read once into a snapshot, are walked in place before the collection's own properties; nothing is written back
+            // into the collection.
+            node.Items = elements;
+        }
+
         node.Properties = GetCachedReadableProperties(type);
     }
 
@@ -480,6 +550,7 @@ internal static partial class YANObject
     private static readonly ConditionalWeakTable<Type, object> TimeZoneCollectionCache = new();
     private static readonly ConditionalWeakTable<Type, Func<object, object?, object?, bool>?> DateTimeDictionaryConverterCache = new();
     private static readonly ConditionalWeakTable<Type, Func<object, (IList? Array, int Offset, int Count)>?> ArraySegmentBoundsCache = new();
+    private static readonly ConditionalWeakTable<Type, Func<object, object[]>?> TimeZoneElementsCache = new();
 
     private static readonly Type[] TimeZoneLeafBaseTypes =
     [
@@ -630,6 +701,72 @@ internal static partial class YANObject
         return (segment.Array, segment.Offset, segment.Count);
     }
 
+    /// <summary>
+    /// Gets a function that returns the values to walk in place for a collection type that is not a list (lists are walked item by item): the values of a
+    /// type that implements <see cref="IDictionary{TKey, TValue}"/> (with values that are not <see cref="DateTime"/> / <c>DateTime?</c>, which
+    /// <see cref="GetDateTimeDictionaryConverter(Type)"/> converts) or <see cref="IDictionary"/>, or else the elements of a type that implements
+    /// <see cref="ICollection{T}"/> or <see cref="ICollection"/> (<see cref="Queue{T}"/>, <see cref="Stack{T}"/>, ...); non-null values that are not structs only, since a struct value cannot be changed in place. It returns <c>null</c> for any other
+    /// type, and for a value or element type that is a struct or is not walked into (see <see cref="IsTimeZoneLeaf(Type)"/>; <see cref="object"/> is still walked).
+    /// </summary>
+    private static Func<object, object[]>? GetTimeZoneElements(Type type) => TimeZoneElementsCache.GetValue(type, static t =>
+    {
+        Type? valueType = null;
+        Func<object, IEnumerable>? getValues = null;
+
+        foreach (var itf in t.GetInterfaces())
+        {
+            if (IsGenericInterface(itf, typeof(IDictionary<,>)))
+            {
+                valueType = itf.GetGenericArguments()[1];
+                getValues = typeof(YANObject).GetMethod(nameof(GetDictionaryValues), NonPublic | Static)!.MakeGenericMethod(itf.GetGenericArguments())
+                    .CreateDelegate<Func<object, IEnumerable>>();
+
+                break;
+            }
+        }
+
+        if (getValues is null && typeof(IDictionary).IsAssignableFrom(t))
+        {
+            valueType = typeof(object);
+            getValues = static x => ((IDictionary)x).Values;
+        }
+
+        if (getValues is null && Array.Find(t.GetInterfaces(), static x => IsGenericInterface(x, typeof(ICollection<>))) is { } collection)
+        {
+            valueType = collection.GetGenericArguments()[0];
+            getValues = static x => (IEnumerable)x;
+        }
+
+        if (getValues is null && typeof(ICollection).IsAssignableFrom(t))
+        {
+            // Queue<T>, Stack<T>, the concurrent queue, stack and bag, ... implement ICollection but not ICollection<T>.
+            valueType = GetSequenceElementType(t) ?? typeof(object);
+            getValues = static x => (IEnumerable)x;
+        }
+
+        if (getValues is null || valueType!.IsValueType || valueType != typeof(object) && valueType.IsTimeZoneLeaf())
+        {
+            return null;
+        }
+
+        return x =>
+        {
+            var values = new List<object>();
+
+            foreach (var value in getValues(x))
+            {
+                if (value is not null && !value.GetType().IsValueType)
+                {
+                    values.Add(value);
+                }
+            }
+
+            return [.. values];
+        };
+    });
+
+    private static IEnumerable GetDictionaryValues<TKey, TValue>(object input) => ((IDictionary<TKey, TValue>)input).Values;
+
     private static bool ChangeTimeZoneDictionary<TKey>(object input, object? tzSrc, object? tzDst)
     {
         var dictionary = (IDictionary<TKey, DateTime>)input;
@@ -691,35 +828,105 @@ internal static partial class YANObject
             return (T)RuntimeHelpers.GetObjectValue(input);
         }
 
-        T result;
-        PropertyCopier[] copiers;
-
-        // A collection type is rejected before any constructor runs.
-        if (runtimeType == typeof(T) || runtimeType.GetConstructor(Type.EmptyTypes) is not null)
+        // The runtime type is checked before any constructor runs: a collection type is rejected, and so is a runtime type that cannot be constructed
+        // (no public parameterless constructor: a string or a Uri typed as object, a derived type without one typed as its base), since a new T would
+        // lose its value or every property that the base type does not declare.
+        if (runtimeType != typeof(T) && runtimeType.GetConstructor(Type.EmptyTypes) is null)
         {
-            copiers = GetCachedCopiers(runtimeType) ?? throw CopyCollectionNotSupported(runtimeType);
-            result = runtimeType == typeof(T) ? new T() : (T)Activator.CreateInstance(runtimeType)!;
+            throw IsCachedCopyCollection(runtimeType) ? CopyCollectionNotSupported(runtimeType) : CopyConstructorNotSupported(runtimeType);
         }
-        else
-        {
-            // The runtime type has no public parameterless constructor, so a new T gets the properties of T. The runtime type is checked here too
-            // (cached per type): an array, a ReadOnlyCollection<T> or a BitArray typed as object is rejected instead of becoming a new object. T, a base class of a
-            // type that is not a collection type, is not one either.
-            if (IsCachedCopyCollection(runtimeType))
-            {
-                throw CopyCollectionNotSupported(runtimeType);
-            }
 
-            copiers = GetCachedCopiers(typeof(T))!;
-            result = new T();
-        }
+        var copiers = GetCachedCopiers(runtimeType) ?? throw CopyCollectionNotSupported(runtimeType);
+        var result = runtimeType == typeof(T) ? new T() : (T)Activator.CreateInstance(runtimeType)!;
 
         foreach (var copier in copiers)
         {
             copier.Copy(input, result);
         }
 
+        foreach (var prop in GetCachedCollectionCopyProperties(runtimeType))
+        {
+            CopyCollectionItems(prop, input, result);
+        }
+
         return result;
+    }
+
+    /// <summary>
+    /// Gets the getter-only properties of <see cref="GetCachedReadableProperties(Type)"/> declared as a class or interface that is or implements
+    /// <see cref="ICollection{T}"/> (<see cref="List{T}"/>, <see cref="HashSet{T}"/>, <see cref="Dictionary{TKey, TValue}"/>, <see cref="IList{T}"/>,
+    /// <see cref="ICollection{T}"/>, ...): the properties whose collection <c>Copy</c> fills (<see cref="CopyCollectionItems"/>), such as
+    /// <c>public List&lt;int&gt; Items { get; } = new();</c>. The getters of other getter-only properties are never called.
+    /// </summary>
+    private static PropertyInfo[] GetCachedCollectionCopyProperties(Type type) => CollectionCopyPropertyCache.GetValue(type, static t =>
+        [.. GetCachedReadableProperties(t).Where(static x => !x.CanWrite && !x.PropertyType.IsValueType
+            && (IsGenericInterface(x.PropertyType, typeof(ICollection<>)) || Array.Exists(x.PropertyType.GetInterfaces(), static i => IsGenericInterface(i, typeof(ICollection<>)))))]);
+
+    /// <summary>
+    /// Copies the items of the getter-only property <paramref name="prop"/> of <paramref name="source"/> into the same property of <paramref name="target"/>
+    /// (shallow, as the other properties): when the target's getter returns a non-null <see cref="ICollection{T}"/> (exactly one such interface) that is
+    /// not read-only and is not the source's own instance, and the source's getter returns a non-null <see cref="IEnumerable{T}"/> of the same element type,
+    /// each item of the source's collection is added to the target's, after the items that the target's constructor put there. As with
+    /// <see cref="PropertyInfo.GetValue(object)"/>, an exception thrown by a getter surfaces as a <see cref="TargetInvocationException"/>; one thrown by
+    /// <see cref="ICollection{T}.Add(T)"/> propagates.
+    /// </summary>
+    private static void CopyCollectionItems(PropertyInfo prop, object source, object target)
+    {
+        if (prop.GetValue(target) is not { } targetValue || GetCollectionItemAdder(targetValue.GetType()) is not { } add)
+        {
+            return;
+        }
+
+        if (prop.GetValue(source) is { } sourceValue && !ReferenceEquals(sourceValue, targetValue))
+        {
+            add(targetValue, sourceValue);
+        }
+    }
+
+    /// <summary>
+    /// Gets, for a type that implements exactly one <see cref="ICollection{T}"/>, a function that adds the items of a source (an <see cref="IEnumerable{T}"/>
+    /// of the same element type) to a collection of that type unless it is read-only; or <c>null</c> for a value type or any other type.
+    /// </summary>
+    private static Action<object, object>? GetCollectionItemAdder(Type type) => CollectionItemAdderCache.GetValue(type, static t =>
+    {
+        if (t.IsValueType)
+        {
+            return null;
+        }
+
+        Type? elementType = null;
+
+        foreach (var itf in t.GetInterfaces())
+        {
+            if (IsGenericInterface(itf, typeof(ICollection<>)))
+            {
+                if (elementType is not null)
+                {
+                    return null;
+                }
+
+                elementType = itf.GetGenericArguments()[0];
+            }
+        }
+
+        return elementType is null
+            ? null
+            : typeof(YANObject).GetMethod(nameof(AddCollectionItems), NonPublic | Static)!.MakeGenericMethod(elementType).CreateDelegate<Action<object, object>>();
+    });
+
+    private static void AddCollectionItems<TItem>(object target, object source)
+    {
+        var collection = (ICollection<TItem>)target;
+
+        if (collection.IsReadOnly || source is not IEnumerable<TItem> items)
+        {
+            return;
+        }
+
+        foreach (var item in items)
+        {
+            collection.Add(item);
+        }
     }
 
     /// <summary>
@@ -737,6 +944,9 @@ internal static partial class YANObject
     /// on every call.
     /// </summary>
     private static bool IsCachedCopyCollection(Type type) => (bool)CopyCollectionCache.GetValue(type, static t => IsCopyCollection(t));
+
+    private static NotSupportedException CopyConstructorNotSupported(Type type) => new($"Copy does not support the runtime type {type}: it has no public parameterless "
+        + "constructor, so a copy of that type cannot be created, and a new instance of the declared type would lose its value or the properties that only the runtime type has.");
 
     private static NotSupportedException CopyCollectionNotSupported(Type type) => new($"Copy does not support the collection type {type}: it copies properties only, so the "
         + "items would be lost. Use the collection's own copy constructor (such as new List<T>(list)) or ToList, ToArray or ToDictionary instead.");

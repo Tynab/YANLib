@@ -248,19 +248,48 @@ public partial class YANExpressionTest
     }
 
     [Fact]
-    public void PropertyExpression_ParameterlessMethod_CallsMethod_Expression()
+    public void PropertyExpression_ParameterlessMethod_ThrowsArgumentException_Expression()
     {
-        // Arrange
-        var testObj = new MethodTestClass { Name = "Test" };
+        // Act (8.x built p => p.Describe() and p => p.NameLength(); 9.0 resolves properties only)
+        var describe = Assert.Throws<ArgumentException>(() => YANExpression.PropertyExpression<MethodTestClass>("p", "Describe"));
+        var nameLength = Assert.Throws<ArgumentException>(() => YANExpression.PropertyExpression<MethodTestClass>("p", "nameLength"));
 
+        // Assert
+        Assert.Equal("propertyName", describe.ParamName);
+        Assert.Contains("does not contain a property named", describe.Message);
+        Assert.Equal("propertyName", nameLength.ParamName);
+    }
+
+    [Theory]
+    [InlineData("GetType")]
+    [InlineData("ToString")]
+    [InlineData("GetHashCode")]
+    [InlineData("gettype")]
+    public void PropertyExpression_ObjectMethod_ThrowsArgumentException_Expression(string name)
+    {
         // Act
-        var result = YANExpression.PropertyExpression<MethodTestClass>("p", "Describe");
-        var lengthResult = YANExpression.PropertyExpression<MethodTestClass>("p", "nameLength");
+        var exception = Assert.Throws<ArgumentException>(() => YANExpression.PropertyExpression<MethodTestClass>("x", name));
 
-        // Assert (8.3.3 built a constant System.Reflection.RuntimeMethodInfo type instead of the call)
-        Assert.Equal("p => p.Describe()", result.ToString());
-        Assert.Equal("Name: Test", result.Compile()(testObj));
-        Assert.Equal(4, lengthResult.Compile()(testObj));
+        // Assert
+        Assert.Equal("propertyName", exception.ParamName);
+        Assert.Contains("does not contain a property named", exception.Message);
+    }
+
+    [Fact]
+    public void PropertyExpression_SpellingsOfOneProperty_ShareOneCachedInstance_Expression()
+    {
+        // Act (the cache is keyed by the resolved property, so case variants of a name do not add entries)
+        var exact = YANExpression.PropertyExpression<SpellingTestClass>("p", "SpellingName");
+        var lower = YANExpression.PropertyExpression<SpellingTestClass>("p", "spellingname");
+        var upper = YANExpression.PropertyExpression<SpellingTestClass>("p", "SPELLINGNAME");
+        var otherParameter = YANExpression.PropertyExpression<SpellingTestClass>("q", "spellingName");
+
+        // Assert
+        Assert.Same(exact, lower);
+        Assert.Same(exact, upper);
+        Assert.NotSame(exact, otherParameter);
+        Assert.Equal("p => p.SpellingName", lower.ToString());
+        Assert.Equal("q => q.SpellingName", otherParameter.ToString());
     }
 
     [Fact]
@@ -354,8 +383,9 @@ public partial class YANExpressionTest
     [Fact]
     public void PropertyExpression_ConcurrentFirstCalls_ReturnSameInstance_Expression()
     {
-        // Each round uses a new spelling of the property name, so every round starts with a cache miss; the threads are released together
-        // by a barrier. 8.3.3 did TryGetValue, build, then an unconditional insert, so racing callers each got their own expression.
+        // Each round uses a new parameter name, so every round starts with a cache miss (the cache is keyed by parameter name and resolved property,
+        // so a new spelling of the property name alone would hit the entry of the first round); the threads are released together by a barrier.
+        // 8.3.3 did TryGetValue, build, then an unconditional insert, so racing callers each got their own expression.
         const int threadCount = 8;
         const int rounds = 64;
         const string propertyName = "ConcurrentPropertyName";
@@ -363,7 +393,7 @@ public partial class YANExpressionTest
         for (var round = 0; round < rounds; round++)
         {
             // Arrange
-            var spelling = new string([.. propertyName.Select((c, i) => i < 6 && (round >> i & 1) is 1 ? char.ToLowerInvariant(c) == c ? char.ToUpperInvariant(c) : char.ToLowerInvariant(c) : c)]);
+            var parameterName = $"p{round}";
             var results = new Expression<Func<ConcurrencyTestClass, object>>[threadCount];
 
             using var barrier = new Barrier(threadCount);
@@ -371,7 +401,7 @@ public partial class YANExpressionTest
             var threads = Enumerable.Range(0, threadCount).Select(i => new Thread(() =>
             {
                 barrier.SignalAndWait();
-                results[i] = YANExpression.PropertyExpression<ConcurrencyTestClass>("p", spelling);
+                results[i] = YANExpression.PropertyExpression<ConcurrencyTestClass>(parameterName, propertyName);
             })).ToArray();
 
             // Act
@@ -387,6 +417,7 @@ public partial class YANExpressionTest
 
             // Assert
             Assert.All(results, x => Assert.Same(results[0], x));
+            Assert.Equal(parameterName, results[0].Parameters[0].Name);
         }
     }
 
@@ -452,6 +483,11 @@ public partial class YANExpressionTest
     private sealed class IndexerTestClass
     {
         public int this[int index] => index;
+    }
+
+    private sealed class SpellingTestClass
+    {
+        public string? SpellingName { get; set; }
     }
 
     private sealed class ConcurrencyTestClass

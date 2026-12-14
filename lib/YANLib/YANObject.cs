@@ -133,7 +133,7 @@ public static partial class YANObject
     #endregion
 
     /// <summary>
-    /// Changes the time zone of all <see cref="DateTime"/> properties in the specified object, in place, including those of nested objects, lists, arrays and dictionaries.
+    /// Changes the time zone of all <see cref="DateTime"/> properties in the specified object, in place, including those of nested objects, lists, arrays, dictionaries and other collections.
     /// </summary>
     /// <typeparam name="T">The type of the object.</typeparam>
     /// <param name="input">The object to process. If <c>null</c>, returns <c>null</c>.</param>
@@ -171,7 +171,13 @@ public static partial class YANObject
     /// a type that implements <c>IList&lt;DateTime&gt;</c> without <see cref="System.Collections.IList"/> has only its items converted.</description></item>
     /// <item><description>An <see cref="ArraySegment{T}"/> is handled like an array holding only the segment's items: they are converted or walked in the underlying
     /// array (a struct item is written back into it), and the items outside the segment are left alone.</description></item>
-    /// <item><description>Other collections (<c>HashSet&lt;T&gt;</c>, <c>Queue&lt;T&gt;</c>, ...), multi-dimensional arrays and dictionary values that are not <see cref="DateTime"/> are left unchanged.</description></item>
+    /// <item><description>The values of other dictionaries (<c>Dictionary&lt;string, Order&gt;</c>, <c>Hashtable</c>, ...) and the elements of other collections that are not lists
+    /// (any type implementing <see cref="ICollection{T}"/> or <see cref="System.Collections.ICollection"/>: <see cref="HashSet{T}"/>, <see cref="Queue{T}"/>, <see cref="LinkedList{T}"/>,
+    /// ...) are walked in place when they are class instances: they are read once into a snapshot and walked in order, then the collection's own properties are walked.
+    /// Nothing is written back into the collection itself, so struct values or elements, the <see cref="DateTime"/> items of a <c>HashSet&lt;DateTime&gt;</c> and dictionary keys
+    /// are left unchanged; when something was converted inside an element, the property holding the collection is set again with the same collection, as for a list. An element
+    /// whose hash code or sort order depends on a converted <see cref="DateTime"/> (a record in a <see cref="HashSet{T}"/>) stays where the collection put it, so lookups can
+    /// then miss it. Multi-dimensional arrays are left unchanged.</description></item>
     /// <item><description>Strings, primitives, enums, date, time and number types and non-data types (reflection objects such as <see cref="Type"/>, delegates, streams,
     /// <see cref="TextReader"/> / <see cref="TextWriter"/>, tasks, threads, wait handles, cancellation tokens and their sources, safe handles, pointers) are not walked into,
     /// nor is a class deriving from one of these types, whose own <see cref="DateTime"/> properties are therefore left unchanged. A <see cref="Lazy{T}"/> value is not walked and its
@@ -182,10 +188,15 @@ public static partial class YANObject
     /// of 8.3.3: depth first, in property / item order (properties in the order <c>Type.GetProperties</c> returns them, which on .NET 8 is a class's own
     /// properties in declaration order, then the inherited ones), a value found in a property or an item being walked, and written back, before the next
     /// property or item of its owner is read. Each item of a <see cref="System.Collections.IList"/> is read once (8.3.3 read each non-null item twice), and
-    /// the list's <c>IsReadOnly</c> and one more <c>Count</c> than in 8.3.3 are read, which only a custom list with side-effecting getters can observe. Every object and struct walked is kept until the method returns. A graph that never ends (a getter that returns a new object on every call whose type leads back
-    /// to itself) is walked until memory runs out.</description></item>
+    /// the list's <c>IsReadOnly</c> and one more <c>Count</c> than in 8.3.3 are read, which only a custom list with side-effecting getters can observe. Every object and struct walked is kept until the method returns.
+    /// A path more than 1 000 000 levels deep from <paramref name="input"/> throws <see cref="InvalidOperationException"/>: since each object is walked once, only a graph that never ends
+    /// (a getter that returns a new object on every call whose type leads back to itself) grows that deep. The values converted before the exception stay converted.</description></item>
+    /// <item><description>The walk calls every public getter that the rules above read, on every object it reaches, so it runs whatever those getters run: an ORM entity with lazy loading
+    /// (Entity Framework Core proxies, ...) loads its related data, one query per navigation property not yet loaded, and those entities are then converted too. Load what should be
+    /// converted first, or pass DTOs or entities tracked without lazy loading.</description></item>
     /// </list>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">The walk followed a path more than 1 000 000 levels deep: the object graph never ends.</exception>
     [DebuggerHidden]
     [DebuggerStepThrough]
     public static T? ChangeTimeZoneAllProperty<T>(this T? input, object? tzSrc = null, object? tzDst = null) where T : class => input.ChangeTimeZoneAllPropertyImplement(tzSrc, tzDst);
@@ -197,9 +208,14 @@ public static partial class YANObject
     /// <param name="input">The object to copy. If <c>null</c>, returns <c>null</c>.</param>
     /// <returns>A new object with the same property values as the input object.</returns>
     /// <remarks>
-    /// For a class, the copy is an instance of the input's runtime type when that type differs from <typeparamref name="T"/> and has a public parameterless constructor,
-    /// otherwise a new <typeparamref name="T"/>. The readable and writable public instance properties of that type (inherited ones included, indexers excluded,
-    /// and a base property hidden with <c>new</c> by a property of another type included) are copied; reference values are shared, not cloned.
+    /// For a class, the copy is an instance of the input's runtime type: a new <typeparamref name="T"/> when the runtime type is <typeparamref name="T"/>, otherwise one made with
+    /// the runtime type's public parameterless constructor. A runtime type without one (a <see cref="string"/> or a <see cref="Uri"/> typed as <see cref="object"/>, a derived
+    /// type without such a constructor typed as its base) is rejected with <see cref="NotSupportedException"/>, since a new <typeparamref name="T"/> would lose its value or the
+    /// properties that only the runtime type has. The readable and writable public instance properties of that type (inherited ones included, indexers excluded,
+    /// and a base property hidden with <c>new</c> by a property of another type included) are copied; reference values are shared, not cloned. Then each getter-only property
+    /// declared as a class or interface that is or implements <see cref="ICollection{T}"/> (<c>public List&lt;int&gt; Items { get; } = new();</c>) gets the input's items: when the
+    /// copy's getter returns a non-null collection that is not read-only and is not the input's own instance, the items of the input's collection are added to it (shallow, after
+    /// any items its constructor added). The getters of other getter-only properties are not called.
     /// Only properties are copied, so a class whose runtime type is a collection type (it implements <see cref="System.Collections.IList"/>, arrays included,
     /// <see cref="System.Collections.IDictionary"/>, <see cref="System.Collections.ICollection"/> or <see cref="ICollection{T}"/>: <see cref="List{T}"/>,
     /// <see cref="Dictionary{TKey, TValue}"/>, <see cref="HashSet{T}"/>, <see cref="Queue{T}"/>, <see cref="Stack{T}"/>,
@@ -212,8 +228,9 @@ public static partial class YANObject
     /// is returned in a new box, except that a boxed primitive type (<see cref="Type.IsPrimitive"/>) or enum is returned as the same box.
     /// </remarks>
     /// <exception cref="NotSupportedException">The runtime type of <paramref name="input"/> is a class that implements <see cref="System.Collections.IList"/>,
-    /// <see cref="System.Collections.IDictionary"/>, <see cref="System.Collections.ICollection"/> or <see cref="ICollection{T}"/>. Use the collection's own copy constructor (such as
-    /// <c>new List&lt;T&gt;(list)</c>) or <c>ToList</c>, <c>ToArray</c> or <c>ToDictionary</c> instead.</exception>
+    /// <see cref="System.Collections.IDictionary"/>, <see cref="System.Collections.ICollection"/> or <see cref="ICollection{T}"/> (use the collection's own copy constructor, such as
+    /// <c>new List&lt;T&gt;(list)</c>, or <c>ToList</c>, <c>ToArray</c> or <c>ToDictionary</c> instead), or a class other than <typeparamref name="T"/> without a public
+    /// parameterless constructor.</exception>
     [DebuggerHidden]
     [DebuggerStepThrough]
     public static T Copy<T>(this T input) where T : new() => input.CopyImplement();

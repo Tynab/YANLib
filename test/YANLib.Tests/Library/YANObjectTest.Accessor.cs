@@ -263,8 +263,8 @@ public partial class YANObjectTest
     [Fact]
     public void Copy_CollectibleRuntimeTypeWithoutParameterlessConstructor_DoesNotKeepTheTypeAlive_Object()
     {
-        // Arrange and Act (Copy<object> of an instance whose runtime type has no public parameterless constructor copies into a new object, so, as
-        // before the compiled accessors, nothing caches that runtime type and its collectible assembly can be unloaded)
+        // Arrange and Act (Copy<object> of an instance whose runtime type has no public parameterless constructor throws NotSupportedException; the
+        // per-type answer it caches for that runtime type is held weakly, so its collectible assembly can still be unloaded)
         var type = CopyInstanceOfCollectibleType();
 
         for (var i = 0; i < 20 && type.IsAlive; i++)
@@ -360,7 +360,9 @@ public partial class YANObjectTest
 
         var type = builder.CreateType();
 
-        Assert.Equal(typeof(object), Activator.CreateInstance(type, 1)!.Copy().GetType());
+        var input = Activator.CreateInstance(type, 1)!;
+
+        _ = Assert.Throws<NotSupportedException>(input.Copy);
 
         return new WeakReference(type);
     }

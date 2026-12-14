@@ -11,6 +11,8 @@ namespace YANLib;
 /// This partial class extends <see cref="YANEnumerable"/> with methods for converting collections of objects to immutable arrays,
 /// lists, hash sets, dictionaries, stacks, queues, sorted sets, and sorted dictionaries of specific types.
 /// It supports both generic and non-generic collections, as well as arrays.
+/// Every method enumerates its input at most once, so a single-pass source (a generator, <c>BlockingCollection&lt;T&gt;.GetConsumingEnumerable()</c>)
+/// is converted whole and its generator runs once; a <c>null</c> input gives an empty collection without enumerating anything.
 /// </remarks>
 public static partial class YANEnumerable
 {
@@ -207,7 +209,8 @@ public static partial class YANEnumerable
     /// <remarks>
     /// This method attempts to parse each element in the input collection to the specified type.
     /// Elements that cannot be parsed will use the default value of <typeparamref name="T"/>.
-    /// The order of elements in the stack will be the reverse of the order in the input collection (last in, first out).
+    /// The elements are pushed in input order, so the last element of the input becomes the top of the stack (last in, first out); an input that is itself an
+    /// <see cref="ImmutableStack{T}"/> keeps its order (its top stays the top), since it enumerates from its top.
     /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
@@ -222,7 +225,7 @@ public static partial class YANEnumerable
     /// <remarks>
     /// This method provides a convenient way to convert an array of objects without having to explicitly cast it to <see cref="IEnumerable{T}"/>.
     /// Elements that cannot be parsed will use the default value of <typeparamref name="T"/>.
-    /// The order of elements in the stack will be the reverse of the order in the input array (last in, first out).
+    /// The elements are pushed in array order, so the last element of the array becomes the top of the stack (last in, first out).
     /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
@@ -237,7 +240,8 @@ public static partial class YANEnumerable
     /// <remarks>
     /// This method first casts the non-generic collection to a generic collection of objects before converting.
     /// Elements that cannot be parsed will use the default value of <typeparamref name="T"/>.
-    /// The order of elements in the stack will be the reverse of the order in the input collection (last in, first out).
+    /// The elements are pushed in input order, so the last element of the input becomes the top of the stack (last in, first out); an input that is itself an
+    /// <see cref="ImmutableStack{T}"/> keeps its order (its top stays the top), since it enumerates from its top.
     /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]

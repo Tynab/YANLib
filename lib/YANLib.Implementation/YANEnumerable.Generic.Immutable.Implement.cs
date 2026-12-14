@@ -5,21 +5,20 @@ namespace YANLib.Implementation;
 
 internal static partial class YANEnumerable
 {
-    internal static ImmutableArray<T> ToImmutableArrayImplement<T>(this IEnumerable<object?>? input) => input.IsNullEmptyImplement() ? [] : [.. (input is ImmutableArray<object?> x ? x : [.. input]).ParsesImplement<T>()!];
+    internal static ImmutableArray<T> ToImmutableArrayImplement<T>(this IEnumerable<object?>? input) => input is null ? [] : [.. ParseEach<T>(input)!];
 
-    internal static ImmutableArray<T> ToImmutableArrayImplement<T>(this System.Collections.IEnumerable? input)
-        => input is null ? [] : [.. (input is ImmutableArray<object?> x ? x : [.. input.Cast<object?>()]).ParsesImplement<T>() ?? Enumerable.Empty<T>()];
+    internal static ImmutableArray<T> ToImmutableArrayImplement<T>(this System.Collections.IEnumerable? input) => input is null ? [] : [.. ParseEach<T>(input)!];
 
-    internal static ImmutableList<T> ToImmutableListImplement<T>(this IEnumerable<object?>? input) => input.IsNullEmptyImplement() ? [] : [.. (input as ImmutableList<object?> ?? input).ParsesImplement<T>()!];
+    internal static ImmutableList<T> ToImmutableListImplement<T>(this IEnumerable<object?>? input) => input is null ? [] : [.. ParseEach<T>(input)!];
 
-    internal static ImmutableList<T> ToImmutableListImplement<T>(this System.Collections.IEnumerable? input) => input is null ? [] : [.. (input as ImmutableList<object?> ?? input).ParsesImplement<T>() ?? Enumerable.Empty<T>()];
+    internal static ImmutableList<T> ToImmutableListImplement<T>(this System.Collections.IEnumerable? input) => input is null ? [] : [.. ParseEach<T>(input)!];
 
-    internal static ImmutableHashSet<T> ToImmutableHashSetImplement<T>(this IEnumerable<object?>? input) => input.IsNullEmptyImplement() ? [] : [.. (input as ImmutableHashSet<object?> ?? input).ParsesImplement<T>()!];
+    internal static ImmutableHashSet<T> ToImmutableHashSetImplement<T>(this IEnumerable<object?>? input) => input is null ? [] : [.. ParseEach<T>(input)!];
 
-    internal static ImmutableHashSet<T> ToImmutableHashSetImplement<T>(this System.Collections.IEnumerable? input) => input is null ? [] : [.. (input as ImmutableHashSet<object?> ?? input).ParsesImplement<T>() ?? Enumerable.Empty<T>()];
+    internal static ImmutableHashSet<T> ToImmutableHashSetImplement<T>(this System.Collections.IEnumerable? input) => input is null ? [] : [.. ParseEach<T>(input)!];
 
     internal static ImmutableDictionary<TKey, TValue?> ToImmutableDictionaryImplement<T, TKey, TValue, TK, TV>(this IEnumerable<object?>? input, Func<T, TK> keySelector, Func<T, TV> elementSelector) where TKey : unmanaged where TK : unmanaged
-        => input.IsNullEmptyImplement() ? ImmutableDictionary<TKey, TValue?>.Empty : ImmutableDictionary.CreateRange(ToDictionaryCore<T, TKey, TValue, TK, TV>(input, keySelector, elementSelector, null));
+        => input is null ? ImmutableDictionary<TKey, TValue?>.Empty : ToImmutableDictionaryCore(ToDictionaryCore<T, TKey, TValue, TK, TV>(input, keySelector, elementSelector, null));
 
     internal static ImmutableDictionary<TKey, TValue?> ToImmutableDictionaryImplement<T, TKey, TValue, TK, TV>(
         this IEnumerable<object?>? input,
@@ -30,23 +29,40 @@ internal static partial class YANEnumerable
     {
         ArgumentNullException.ThrowIfNull(onDuplicate);
 
-        return input.IsNullEmptyImplement() ? ImmutableDictionary<TKey, TValue?>.Empty : ImmutableDictionary.CreateRange(ToDictionaryCore<T, TKey, TValue, TK, TV>(input, keySelector, elementSelector, onDuplicate));
+        return input is null ? ImmutableDictionary<TKey, TValue?>.Empty : ToImmutableDictionaryCore(ToDictionaryCore<T, TKey, TValue, TK, TV>(input, keySelector, elementSelector, onDuplicate));
     }
 
-    internal static ImmutableStack<T> ToImmutableStackImplement<T>(this IEnumerable<object?>? input) => input.IsNullEmptyImplement() ? [] : [.. (input as ImmutableStack<object?> ?? input).ParsesImplement<T>()!];
+    internal static ImmutableStack<T> ToImmutableStackImplement<T>(this IEnumerable<object?>? input) => input is null ? [] : ToImmutableStackCore<T>(input, ParseEach<T>(input)!);
 
-    internal static ImmutableStack<T> ToImmutableStackImplement<T>(this System.Collections.IEnumerable? input) => input is null ? [] : [.. (input as ImmutableStack<object?> ?? input).ParsesImplement<T>() ?? Enumerable.Empty<T>()];
+    internal static ImmutableStack<T> ToImmutableStackImplement<T>(this System.Collections.IEnumerable? input) => input is null ? [] : ToImmutableStackCore<T>(input, ParseEach<T>(input)!);
 
-    internal static ImmutableQueue<T> ToImmutableQueueImplement<T>(this IEnumerable<object?>? input) => input.IsNullEmptyImplement() ? [] : [.. (input as ImmutableQueue<object?> ?? input).ParsesImplement<T>()!];
+    /// <summary>
+    /// Builds the stack of <paramref name="items"/> (the parsed elements of <paramref name="input"/>, enumerated once). A source that is itself an
+    /// <see cref="ImmutableStack{T}"/> enumerates from its top, so its order is kept: its top becomes the top of the result. Any other source is pushed
+    /// in order, so its last element becomes the top.
+    /// </summary>
+    private static ImmutableStack<T> ToImmutableStackCore<T>(object input, IEnumerable<T> items)
+    {
+        T[] array = [.. items];
 
-    internal static ImmutableQueue<T> ToImmutableQueueImplement<T>(this System.Collections.IEnumerable? input) => input is null ? [] : [.. (input as ImmutableQueue<object?> ?? input).ParsesImplement<T>() ?? Enumerable.Empty<T>()];
+        if (input.GetType() is { IsGenericType: true } type && type.GetGenericTypeDefinition() == typeof(ImmutableStack<>))
+        {
+            Array.Reverse(array);
+        }
 
-    internal static ImmutableSortedSet<T> ToImmutableSortedSetImplement<T>(this IEnumerable<object?>? input) => input.IsNullEmptyImplement() ? [] : [.. (input as ImmutableSortedSet<object?> ?? input).ParsesImplement<T>()!];
+        return ImmutableStack.Create(array);
+    }
 
-    internal static ImmutableSortedSet<T> ToImmutableSortedSetImplement<T>(this System.Collections.IEnumerable? input) => input is null ? [] : [.. (input as ImmutableSortedSet<object?> ?? input).ParsesImplement<T>() ?? Enumerable.Empty<T>()];
+    internal static ImmutableQueue<T> ToImmutableQueueImplement<T>(this IEnumerable<object?>? input) => input is null ? [] : [.. ParseEach<T>(input)!];
+
+    internal static ImmutableQueue<T> ToImmutableQueueImplement<T>(this System.Collections.IEnumerable? input) => input is null ? [] : [.. ParseEach<T>(input)!];
+
+    internal static ImmutableSortedSet<T> ToImmutableSortedSetImplement<T>(this IEnumerable<object?>? input) => input is null ? [] : [.. ParseEach<T>(input)!];
+
+    internal static ImmutableSortedSet<T> ToImmutableSortedSetImplement<T>(this System.Collections.IEnumerable? input) => input is null ? [] : [.. ParseEach<T>(input)!];
 
     internal static ImmutableSortedDictionary<TKey, TValue?> ToImmutableSortedDictionaryImplement<T, TKey, TValue, TK, TV>(this IEnumerable<object?>? input, Func<T, TK> keySelector, Func<T, TV> elementSelector) where TKey : unmanaged where TK : unmanaged
-        => input.IsNullEmptyImplement() ? ImmutableSortedDictionary<TKey, TValue?>.Empty : CreateRange(ToDictionaryCore<T, TKey, TValue, TK, TV>(input, keySelector, elementSelector, null));
+        => input is null ? ImmutableSortedDictionary<TKey, TValue?>.Empty : ToImmutableSortedDictionaryCore(ToDictionaryCore<T, TKey, TValue, TK, TV>(input, keySelector, elementSelector, null));
 
     internal static ImmutableSortedDictionary<TKey, TValue?> ToImmutableSortedDictionaryImplement<T, TKey, TValue, TK, TV>(
         this IEnumerable<object?>? input,
@@ -57,6 +73,12 @@ internal static partial class YANEnumerable
     {
         ArgumentNullException.ThrowIfNull(onDuplicate);
 
-        return input.IsNullEmptyImplement() ? ImmutableSortedDictionary<TKey, TValue?>.Empty : CreateRange(ToDictionaryCore<T, TKey, TValue, TK, TV>(input, keySelector, elementSelector, onDuplicate));
+        return input is null ? ImmutableSortedDictionary<TKey, TValue?>.Empty : ToImmutableSortedDictionaryCore(ToDictionaryCore<T, TKey, TValue, TK, TV>(input, keySelector, elementSelector, onDuplicate));
     }
+
+    private static ImmutableDictionary<TKey, TValue> ToImmutableDictionaryCore<TKey, TValue>(Dictionary<TKey, TValue> dictionary) where TKey : notnull
+        => dictionary.Count is 0 ? ImmutableDictionary<TKey, TValue>.Empty : ImmutableDictionary.CreateRange(dictionary);
+
+    private static ImmutableSortedDictionary<TKey, TValue> ToImmutableSortedDictionaryCore<TKey, TValue>(Dictionary<TKey, TValue> dictionary) where TKey : notnull
+        => dictionary.Count is 0 ? ImmutableSortedDictionary<TKey, TValue>.Empty : CreateRange(dictionary);
 }

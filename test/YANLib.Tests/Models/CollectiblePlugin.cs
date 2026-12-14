@@ -64,12 +64,21 @@ public static class CollectiblePlugin
         var input = CollectiblePluginDto.Filled();
         var copy = input.Copy();
 
-        // A runtime type without a public parameterless constructor, typed as its base: Copy checks the runtime type (cached) and copies into a new base.
+        // A runtime type without a public parameterless constructor, typed as its base: Copy checks the runtime type (cached) and throws NotSupportedException.
         CollectiblePluginBase derived = new CollectiblePluginDerived(5) { Name = "plugin" };
-        var baseCopy = derived.Copy();
+        var rejected = false;
+
+        try
+        {
+            _ = derived.Copy();
+        }
+        catch (NotSupportedException)
+        {
+            rejected = true;
+        }
 
         return !ReferenceEquals(copy, input) && copy.Name == input.Name && copy.When == input.When && copy.Point.X == input.Point.X && ReferenceEquals(copy.Child, input.Child)
-            && baseCopy.GetType() == typeof(CollectiblePluginBase) && baseCopy.Name == "plugin";
+            && rejected;
     }
 
     private static bool RunChangeTimeZoneAllProperty()

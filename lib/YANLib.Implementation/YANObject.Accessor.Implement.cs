@@ -78,9 +78,10 @@ internal static partial class YANObject
 
     /// <summary>
     /// Gets the readers of <see cref="GetCachedReaders(Type)"/> whose property name is in <paramref name="names"/>, in the same order:
-    /// <see cref="Enumerable.Contains{TSource}(IEnumerable{TSource}, TSource)"/> is called once per property, before any getter runs.
+    /// <see cref="ICollection{T}.Contains(T)"/> is called once per property, before any getter runs. <paramref name="names"/> is a collection
+    /// (see <c>ToPropertyNames</c>), so a single-pass sequence of names is never read here.
     /// </summary>
-    private static PropertyReader[] GetCachedReaders(Type type, IEnumerable<string?> names) => [.. GetCachedReaders(type).Where(x => names.Contains(x.Property.Name))];
+    private static PropertyReader[] GetCachedReaders(Type type, ICollection<string?> names) => [.. GetCachedReaders(type).Where(x => names.Contains(x.Property.Name))];
 
     /// <summary>
     /// Gets a <see cref="PropertyCopier"/> for each property of <see cref="GetCachedReadWriteProperties(Type)"/>, in the same order: the properties

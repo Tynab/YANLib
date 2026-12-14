@@ -1,20 +1,20 @@
 ﻿using System.Collections.Concurrent;
 using System.Linq.Expressions;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using static System.Linq.Expressions.Expression;
-using static System.Reflection.BindingFlags;
-using static System.Type;
 
 namespace YANLib.Implementation;
 
 internal static partial class YANExpression
 {
     /// <summary>
-    /// The expressions built so far, per type, then per parameter and property name. The types are held weakly (a <see cref="ConditionalWeakTable{TKey, TValue}"/>),
-    /// so a type of a collectible <c>AssemblyLoadContext</c> does not keep it from unloading. Only expressions that were built are stored: a name that
-    /// matches no property or method throws and is not cached.
+    /// The expressions built so far, per type, then per parameter name and resolved property. The types are held weakly (a <see cref="ConditionalWeakTable{TKey, TValue}"/>),
+    /// so a type of a collectible <c>AssemblyLoadContext</c> does not keep it from unloading. The key is the property that the name resolves to, not the name
+    /// itself, so the spellings of one property that differ only in case share one entry, and a type has at most one entry per property and parameter name.
+    /// A name that matches no property throws and is not cached.
     /// </summary>
-    private static readonly ConditionalWeakTable<Type, ConcurrentDictionary<(string ParameterName, string PropertyName), LambdaExpression>> Cache = new();
+    private static readonly ConditionalWeakTable<Type, ConcurrentDictionary<(string ParameterName, PropertyInfo Property), LambdaExpression>> Cache = new();
 
     internal static Expression<Func<T, object>> PropertyExpressionImplement<T>(string parameterName, string propertyName)
     {
@@ -28,27 +28,17 @@ internal static partial class YANExpression
             throw new ArgumentException("Property name cannot be null or whitespace.", nameof(propertyName));
         }
 
+        var property = typeof(T).GetPropertyImplement(propertyName)
+            ?? throw new ArgumentException($"Type {typeof(T).Name} does not contain a property named '{propertyName}'.", nameof(propertyName));
+
         return (Expression<Func<T, object>>)Cache.GetValue(typeof(T), static _ => new())
-            .GetOrAdd((parameterName, propertyName), static key => CreatePropertyExpression<T>(key.ParameterName, key.PropertyName));
+            .GetOrAdd((parameterName, property), static key => CreatePropertyExpression<T>(key.ParameterName, key.Property));
     }
 
-    private static Expression<Func<T, object>> CreatePropertyExpression<T>(string parameterName, string propertyName)
+    private static Expression<Func<T, object>> CreatePropertyExpression<T>(string parameterName, PropertyInfo property)
     {
         var parameter = Parameter(typeof(T), parameterName);
-        Expression body;
-
-        if (typeof(T).GetPropertyImplement(propertyName) is { } propInfo)
-        {
-            body = Property(parameter, propInfo);
-        }
-        else
-        {
-            var methodInfo = typeof(T).GetMethod(propertyName, Instance | Public, null, EmptyTypes, null) ?? typeof(T).GetMethod(propertyName, Instance | Public | IgnoreCase, null, EmptyTypes, null);
-
-            body = methodInfo is { IsGenericMethodDefinition: false, ReturnType: { IsByRef: false, IsByRefLike: false, IsPointer: false } returnType } && returnType != typeof(void)
-                ? Call(parameter, methodInfo)
-                : throw new ArgumentException($"Type {typeof(T).Name} does not contain a property named '{propertyName}'.", nameof(propertyName));
-        }
+        Expression body = Property(parameter, property);
 
         if (body.Type.IsValueType)
         {

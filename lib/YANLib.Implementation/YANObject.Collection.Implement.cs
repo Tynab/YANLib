@@ -5,41 +5,41 @@ internal static partial class YANObject
 {
     #region Null
 
-    internal static bool AllNullImplement<T>(this IEnumerable<T?>? input) => input.IsNotNullEmptyImplement() && !input.Any(static x => x is not null);
+    internal static bool AllNullImplement<T>(this IEnumerable<T?>? input) => input.IsNotEmptyAllImplement(static x => x is null);
 
-    internal static bool AnyNullImplement<T>(this IEnumerable<T?>? input) => input.IsNotNullEmptyImplement() && input.Any(static x => x is null);
+    internal static bool AnyNullImplement<T>(this IEnumerable<T?>? input) => input.IsNotNullAnyImplement(static x => x is null);
 
-    internal static bool AllNotNullImplement<T>(this IEnumerable<T?>? input) => input.IsNotNullEmptyImplement() && !input.Any(static x => x is null);
+    internal static bool AllNotNullImplement<T>(this IEnumerable<T?>? input) => input.IsNotEmptyAllImplement(static x => x is not null);
 
-    internal static bool AnyNotNullImplement<T>(this IEnumerable<T?>? input) => input.IsNotNullEmptyImplement() && input.Any(static x => x is not null);
+    internal static bool AnyNotNullImplement<T>(this IEnumerable<T?>? input) => input.IsNotNullAnyImplement(static x => x is not null);
 
     #endregion
 
     #region Default
 
-    internal static bool AllDefaultImplement<T>(this IEnumerable<T?>? input) => input.IsNotNullEmptyImplement() && !input.Any(static x => x.IsNotDefaultImplement());
+    internal static bool AllDefaultImplement<T>(this IEnumerable<T?>? input) => input.IsNotEmptyAllImplement(static x => x.IsDefaultImplement());
 
-    internal static bool AnyDefaultImplement<T>(this IEnumerable<T?>? input) => input.IsNotNullEmptyImplement() && input.Any(static x => x.IsDefaultImplement());
+    internal static bool AnyDefaultImplement<T>(this IEnumerable<T?>? input) => input.IsNotNullAnyImplement(static x => x.IsDefaultImplement());
 
-    internal static bool AllNotDefaultImplement<T>(this IEnumerable<T?>? input) => input.IsNotNullEmptyImplement() && !input.Any(static x => x.IsDefaultImplement());
+    internal static bool AllNotDefaultImplement<T>(this IEnumerable<T?>? input) => input.IsNotEmptyAllImplement(static x => x.IsNotDefaultImplement());
 
-    internal static bool AnyNotDefaultImplement<T>(this IEnumerable<T?>? input) => input.IsNotNullEmptyImplement() && input.Any(static x => x.IsNotDefaultImplement());
+    internal static bool AnyNotDefaultImplement<T>(this IEnumerable<T?>? input) => input.IsNotNullAnyImplement(static x => x.IsNotDefaultImplement());
 
     #endregion
 
     #region NullDefault
 
     internal static bool AllNullDefaultImplement<T>(this IEnumerable<T?>? input) where T : class
-        => typeof(T) == typeof(string) ? YANText.AllNullEmptyImplement(input as IEnumerable<string>) : input.IsNotNullEmptyImplement() && !input.Any(static x => x.IsNotNullDefaultImplement());
+        => typeof(T) == typeof(string) ? YANText.AllNullEmptyImplement(input as IEnumerable<string>) : input.IsNotEmptyAllImplement(static x => x.IsNullDefaultImplement());
 
     internal static bool AnyNullEmptyImplement<T>(this IEnumerable<T?>? input) where T : class
-        => typeof(T) == typeof(string) ? YANText.AnyNullEmptyImplement(input as IEnumerable<string>) : input.IsNotNullEmptyImplement() && input.Any(static x => x.IsNullDefaultImplement());
+        => typeof(T) == typeof(string) ? YANText.AnyNullEmptyImplement(input as IEnumerable<string>) : input.IsNotNullAnyImplement(static x => x.IsNullDefaultImplement());
 
     internal static bool AllNotNullEmptyImplement<T>(this IEnumerable<T?>? input) where T : class
-        => typeof(T) == typeof(string) ? YANText.AllNotNullEmptyImplement(input as IEnumerable<string>) : input.IsNotNullEmptyImplement() && !input.Any(static x => x.IsNullDefaultImplement());
+        => typeof(T) == typeof(string) ? YANText.AllNotNullEmptyImplement(input as IEnumerable<string>) : input.IsNotEmptyAllImplement(static x => x.IsNotNullDefaultImplement());
 
     internal static bool AnyNotNullEmptyImplement<T>(this IEnumerable<T?>? input) where T : class
-        => typeof(T) == typeof(string) ? YANText.AnyNotNullEmptyImplement(input as IEnumerable<string>) : input.IsNotNullEmptyImplement() && input.Any(static x => x.IsNotNullDefaultImplement());
+        => typeof(T) == typeof(string) ? YANText.AnyNotNullEmptyImplement(input as IEnumerable<string>) : input.IsNotNullAnyImplement(static x => x.IsNotNullDefaultImplement());
 
     #endregion
 

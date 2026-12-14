@@ -38,6 +38,7 @@ The library is organized into several functional categories:
 - **Non-Generic Collections**: Transform from `IEnumerable` sources
 - **Array Parameters**: Convert from params arrays of objects
 - **Null Handling**: Proper handling of null collections and null elements
+- **Single Pass**: Every conversion enumerates its source at most once, so a single-pass source (a generator, `BlockingCollection<T>.GetConsumingEnumerable()`) is converted whole and a generator runs once
 
 
 ## Usage Examples
@@ -139,7 +140,11 @@ ImmutableHashSet<int> immutableHashSet = input.ToImmutableHashSet<int>(); // Ret
 
 // Convert to ImmutableStack<T>
 ImmutableStack<int> immutableStack = input.ToImmutableStack<int>(); 
-// Returns ImmutableStack with 3 at the top, then 2, then 1
+// Returns ImmutableStack with 3 at the top, then 2, then 1 (the elements are pushed in input order)
+
+// A source that is itself an ImmutableStack keeps its order: its top stays the top
+ImmutableStack<int> sameOrder = ImmutableStack.Create<object?>(1, 2, 3).ToImmutableStack<int>();
+// sameOrder.Peek() is 3, as for the source (8.x returned 1)
 
 // Convert to ImmutableQueue<T>
 ImmutableQueue<int> immutableQueue = input.ToImmutableQueue<int>();
@@ -205,9 +210,15 @@ IEnumerable<object?> duplicates = ["1", "1", 1, "2"];
 HashSet<int> hashSetResult = duplicates.ToHashSet<int>(); // Returns HashSet with [1, 2]
 ```
 
+## Changes in 9.0.0
+
+- Single pass: every conversion (`ToArray`, `ToList`, `ToHashSet`, `ToDictionary`, `ToLookup` and the immutable ones, for generic and non-generic sources) enumerates its source at most once. 8.x ran `Any()` first and then enumerated again, so a `BlockingCollection<T>.GetConsumingEnumerable()` source lost its first item and a generator ran twice. A `null` or empty source still gives an empty collection (`ImmutableDictionary<TKey, TValue>.Empty` and `ImmutableSortedDictionary<TKey, TValue>.Empty` for the immutable dictionaries).
+- `ToImmutableStack` keeps the order of a source that is itself an `ImmutableStack<T>` (of any element type): `ImmutableStack.Create<object?>(1, 2, 3).ToImmutableStack<int>().Peek()` is `3` (was `1`, since a stack enumerates from its top and its elements were pushed in that order). Any other source is still pushed in input order, so its last element is the top.
+
+
 ## Performance Considerations
 
-- The library uses optimized implementations for different collection types
+- Every conversion enumerates its source once; the elements are parsed as they are read
 - Type conversion is performed efficiently with minimal overhead
 - The thin public facade is marked `DebuggerHidden` and `DebuggerStepThrough`, so the debugger steps from your code straight into the implementation (`YANLib.Implementation`), whose code you can step through
 - Collection operations are designed to minimize memory allocations where possible

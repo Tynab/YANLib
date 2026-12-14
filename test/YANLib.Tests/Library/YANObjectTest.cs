@@ -769,7 +769,8 @@ public partial class YANObjectTest
         // Act
         input.ChangeTimeZoneAllProperty(0, 7);
 
-        // Assert (documented limitation: only lists, arrays and dictionaries are converted)
+        // Assert (documented limitation: the DateTime items of a set are values, and the set is not rebuilt; only the reference-typed elements of a
+        // collection that is not a list are walked)
         Assert.Equal([Hour(1)], input.Dates);
     }
 
@@ -1614,40 +1615,106 @@ public partial class YANObjectTest
     }
 
     [Fact]
-    public void Copy_NullCollectionStructCollectionAndString_AreNotRejected_Object()
+    public void Copy_NullCollectionAndStructCollection_AreNotRejected_Object()
     {
         // Arrange
         List<int>? none = null;
         var segment = new ArraySegment<int>([1, 2, 3], 1, 2);
         object boxedSegment = segment;
-        object text = "abc";
 
         // Act
         var noneResult = none!.Copy();
         var segmentResult = segment.Copy();
         var boxedSegmentResult = boxedSegment.Copy();
-        var textResult = text.Copy();
 
-        // Assert (null is returned, a struct is copied by value like an assignment, sharing its items, and a string is not a collection type here)
+        // Assert (null is returned, and a struct is copied by value like an assignment, sharing its items)
         Assert.Null(noneResult);
         Assert.Equal(segment, segmentResult);
         Assert.Equal(segment, Assert.IsType<ArraySegment<int>>(boxedSegmentResult));
         Assert.NotSame(boxedSegment, boxedSegmentResult);
-        Assert.Equal(typeof(object), textResult.GetType());
     }
 
     [Fact]
-    public void Copy_RuntimeTypeWithoutParameterlessConstructor_CopiesDeclaredType_Object()
+    public void Copy_RuntimeTypeWithoutParameterlessConstructor_ThrowsNotSupportedException_Object()
     {
         // Arrange
-        CopyBase input = new CopyNoDefaultConstructor(5) { BaseValue = 1 };
+        CopyBase derived = new CopyNoDefaultConstructor(5) { BaseValue = 1 };
+        object text = "abc";
+        object uri = new Uri("https://example.com/");
+
+        // Act (8.x returned a bare new object for the string and the Uri, and a new CopyBase that lost Value for the derived type)
+        var derivedException = Assert.Throws<NotSupportedException>(derived.Copy);
+        var textException = Assert.Throws<NotSupportedException>(text.Copy);
+        var uriException = Assert.Throws<NotSupportedException>(uri.Copy);
+
+        // Assert
+        Assert.Contains(nameof(CopyNoDefaultConstructor), derivedException.Message);
+        Assert.Contains("public parameterless constructor", derivedException.Message);
+        Assert.Contains("System.String", textException.Message);
+        Assert.Contains("System.Uri", uriException.Message);
+    }
+
+    [Fact]
+    public void Copy_GetterOnlyCollectionProperties_CopiesTheirItems_Object()
+    {
+        // Arrange
+        var shared = new CopyGetterOnlyItem();
+        var input = new CopyGetterOnlyCollections { Name = "n" };
+
+        input.Items.AddRange([1, 2, 3]);
+        input.Refs.Add(shared);
+        input.Map["a"] = 1;
+        input.Tags.Add("x");
 
         // Act
         var result = input.Copy();
 
-        // Assert
-        Assert.IsType<CopyBase>(result);
-        Assert.Equal(1, result.BaseValue);
+        // Assert (8.x left getter-only collections empty in the copy; the items are copied shallowly into the copy's own collections)
+        Assert.Equal("n", result.Name);
+        Assert.Equal([1, 2, 3], result.Items);
+        Assert.NotSame(input.Items, result.Items);
+        Assert.Same(shared, Assert.Single(result.Refs));
+        Assert.Equal(1, result.Map["a"]);
+        Assert.Equal(["x"], result.Tags);
+        Assert.Equal([1, 2, 3], input.Items);
+    }
+
+    [Fact]
+    public void Copy_GetterOnlyCollectionsThatCannotBeFilled_AreLeftAsTheConstructorMadeThem_Object()
+    {
+        // Arrange
+        var input = new CopyGetterOnlyUnfillable();
+
+        input.Fixed[0] = 9;
+        CopyGetterOnlyUnfillable.Shared.Clear();
+        CopyGetterOnlyUnfillable.Shared.Add(4);
+
+        // Act
+        var result = input.Copy();
+
+        // Assert (an array is read-only as an ICollection<T>, a read-only collection is not filled, a getter returning the source's own instance
+        // is not filled with its own items, a null collection is skipped and a getter declared as IEnumerable<T> is never called)
+        Assert.Equal([0, 0], result.Fixed);
+        Assert.Empty(result.ReadOnly);
+        Assert.Equal([4], CopyGetterOnlyUnfillable.Shared);
+        Assert.Null(result.Missing);
+        Assert.Equal(0, result.EnumerableReads);
+    }
+
+    [Fact]
+    public void Copy_GetterOnlyCollectionSeededByTheConstructor_AddsTheSourceItemsAfterTheSeed_Object()
+    {
+        // Arrange
+        var input = new CopyGetterOnlySeeded();
+
+        input.Items.Add(2);
+
+        // Act
+        var result = input.Copy();
+
+        // Assert (the items are added to what the new instance's constructor put in the collection)
+        Assert.Equal([1, 2], input.Items);
+        Assert.Equal([1, 1, 2], result.Items);
     }
 
     [Fact]
@@ -2594,6 +2661,56 @@ public partial class YANObjectTest
     private sealed class CopyNamedList : List<int>
     {
         public string? Name { get; set; }
+    }
+
+    private sealed class CopyGetterOnlyItem
+    {
+        public int Value { get; set; }
+    }
+
+    private sealed class CopyGetterOnlyCollections
+    {
+        public string? Name { get; set; }
+
+        public List<int> Items { get; } = [];
+
+        public ICollection<CopyGetterOnlyItem> Refs { get; } = new List<CopyGetterOnlyItem>();
+
+        public Dictionary<string, int> Map { get; } = [];
+
+        public HashSet<string> Tags { get; } = [];
+    }
+
+    private sealed class CopyGetterOnlyUnfillable
+    {
+        private readonly List<int> _enumerable = [];
+
+        public static List<int> Shared { get; } = [];
+
+        public int[] Fixed { get; } = new int[2];
+
+        public ICollection<int> ReadOnly { get; } = new List<int>().AsReadOnly();
+
+        public List<int> SharedItems => Shared;
+
+        public List<int>? Missing => null;
+
+        public int EnumerableReads { get; private set; }
+
+        public IEnumerable<int> Enumerable
+        {
+            get
+            {
+                EnumerableReads++;
+
+                return _enumerable;
+            }
+        }
+    }
+
+    private sealed class CopyGetterOnlySeeded
+    {
+        public List<int> Items { get; } = [1];
     }
 
     private sealed class CopyNoDefaultConstructor(int value) : CopyBase
