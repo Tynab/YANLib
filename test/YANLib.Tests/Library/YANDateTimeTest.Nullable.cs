@@ -121,31 +121,23 @@ public partial class YANDateTimeTest
     }
 
     [Fact]
-    public void ChangeTimeZone_NearMinValue_HandlesEdgeCase_Nullable()
+    public void ChangeTimeZone_NearMinValue_ResultOutOfRange_ThrowsArgumentOutOfRangeException_Nullable()
     {
         // Arrange
         object input = DateTime.MinValue.AddHours(2);
 
-        // Act
-        var result = input.ChangeTimeZone(0, -3);
-
-        // Assert
-        _ = Assert.NotNull(result);
-        Assert.Equal(input, result);
+        // Act & Assert (8.x returned the input unchanged)
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => input.ChangeTimeZone(0, -3));
     }
 
     [Fact]
-    public void ChangeTimeZone_NearMaxValue_HandlesEdgeCase_Nullable()
+    public void ChangeTimeZone_NearMaxValue_ResultOutOfRange_ThrowsArgumentOutOfRangeException_Nullable()
     {
         // Arrange
         object input = DateTime.MaxValue.AddHours(-2);
 
-        // Act
-        var result = input.ChangeTimeZone(0, 3);
-
-        // Assert
-        _ = Assert.NotNull(result);
-        Assert.Equal(input, result);
+        // Act & Assert (8.x returned the input unchanged)
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => input.ChangeTimeZone(0, 3));
     }
 
     #endregion

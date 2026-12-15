@@ -23,7 +23,8 @@ public static partial class YANJson
     /// <remarks>
     /// This generic version allows for type-specific processing of collections.
     /// When no options are provided, this method uses a default configuration with camel case property naming.
-    /// The result is lazily evaluated and preserves input order.
+    /// The result is lazily evaluated and preserves input order. The input is enumerated once: at most its first element is read before the method returns, to tell
+    /// whether it is empty, and enumerating the result goes on from there (a later enumeration of the result enumerates the input again).
     /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
@@ -40,7 +41,8 @@ public static partial class YANJson
     /// This generic version allows for type-specific processing of collections.
     /// When no options are provided, this method uses a default configuration with camel case property naming.
     /// This method is more efficient than serializing to strings when the results will be used with APIs that accept byte arrays.
-    /// The result is lazily evaluated and preserves input order.
+    /// The result is lazily evaluated and preserves input order. The input is enumerated once: at most its first element is read before the method returns, to tell
+    /// whether it is empty, and enumerating the result goes on from there (a later enumeration of the result enumerates the input again).
     /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]

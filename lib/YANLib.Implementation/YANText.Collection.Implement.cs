@@ -25,7 +25,7 @@ internal static partial class YANText
     }
 
     internal static IEnumerable<string?>? TitlesImplement(this IEnumerable<string?>? input)
-        => input.IsNullEmptyImplement() ? input : input.Select(static x => x.TitleImplement());
+        => input.TryStartSinglePassImplement(out var source) ? source.Select(static x => x.TitleImplement()) : input;
 
     internal static void CapitalizeImplement(this List<string?>? input)
     {
@@ -48,7 +48,7 @@ internal static partial class YANText
     }
 
     internal static IEnumerable<string?>? CapitalizesImplement(this IEnumerable<string?>? input)
-        => input.IsNullEmptyImplement() ? input : input.Select(static x => x.CapitalizeImplement());
+        => input.TryStartSinglePassImplement(out var source) ? source.Select(static x => x.CapitalizeImplement()) : input;
 
     internal static void CleanSpaceImplement(this List<string?>? input)
     {
@@ -71,7 +71,7 @@ internal static partial class YANText
     }
 
     internal static IEnumerable<string?>? CleanSpacesImplement(this IEnumerable<string?>? input)
-        => input.IsNullEmptyImplement() ? input : input.Select(static x => x.CleanSpaceImplement());
+        => input.TryStartSinglePassImplement(out var source) ? source.Select(static x => x.CleanSpaceImplement()) : input;
 
     internal static void FormatNameImplement(this List<string?>? input)
     {
@@ -94,7 +94,7 @@ internal static partial class YANText
     }
 
     internal static IEnumerable<string?>? FormatNamesImplement(this IEnumerable<string?>? input)
-        => input.IsNullEmptyImplement() ? input : input.Select(static x => x.FormatNameImplement());
+        => input.TryStartSinglePassImplement(out var source) ? source.Select(static x => x.FormatNameImplement()) : input;
 
     internal static void FilterAlphabeticImplement(this List<string?>? input)
     {
@@ -117,7 +117,7 @@ internal static partial class YANText
     }
 
     internal static IEnumerable<string?>? FilterAlphabeticsImplement(this IEnumerable<string?>? input)
-        => input.IsNullEmptyImplement() ? input : input.Select(static x => x.FilterAlphabeticImplement());
+        => input.TryStartSinglePassImplement(out var source) ? source.Select(static x => x.FilterAlphabeticImplement()) : input;
 
     internal static void FilterNumberImplement(this List<string?>? input)
     {
@@ -140,7 +140,7 @@ internal static partial class YANText
     }
 
     internal static IEnumerable<string?>? FilterNumbersImplement(this IEnumerable<string?>? input)
-        => input.IsNullEmptyImplement() ? input : input.Select(static x => x.FilterNumberImplement());
+        => input.TryStartSinglePassImplement(out var source) ? source.Select(static x => x.FilterNumberImplement()) : input;
 
     internal static void FilterAlphanumericImplement(this List<string?>? input)
     {
@@ -163,5 +163,5 @@ internal static partial class YANText
     }
 
     internal static IEnumerable<string?>? FilterAlphanumericsImplement(this IEnumerable<string?>? input)
-        => input.IsNullEmptyImplement() ? input : input.Select(static x => x.FilterAlphanumericImplement());
+        => input.TryStartSinglePassImplement(out var source) ? source.Select(static x => x.FilterAlphanumericImplement()) : input;
 }

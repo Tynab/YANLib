@@ -20,7 +20,8 @@ public static partial class YANDateTime
     /// <param name="input">The object to get the week number from. If <c>null</c>, returns <c>default(T)</c>.</param>
     /// <returns>The week number of the year converted to type <typeparamref name="T"/>, or <c>default(T)</c> if the input is <c>null</c> or cannot be converted to a DateTime.</returns>
     /// <remarks>
-    /// The week number is calculated based on the current culture's calendar, week rule, and first day of the week.
+    /// The week number is the ISO 8601 week (<see cref="System.Globalization.ISOWeek.GetWeekOfYear(DateTime)"/>), 1 to 53 and the same on every machine, as for
+    /// <see cref="GetWeekOfYear{T}(T)"/>; up to 8.x the current culture's calendar, week rule and first day of the week were used.
     /// This generic version allows for flexible return types, such as converting the week number to a string, decimal, or other numeric type.
     /// </remarks>
     [DebuggerHidden]

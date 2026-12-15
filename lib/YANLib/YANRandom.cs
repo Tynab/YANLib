@@ -10,6 +10,8 @@ namespace YANLib;
 /// This class extends the functionality of the <see cref="System.Random"/> class with methods to generate
 /// random values for a wide range of data types including numeric types, booleans, characters, strings, and dates.
 /// All methods are designed to handle edge cases and provide consistent random distribution.
+/// None of them is cryptographically secure (they use <see cref="System.Random"/>, including <see cref="System.Random.Shared"/>): for passwords, tokens,
+/// keys or other secrets use <see cref="System.Security.Cryptography.RandomNumberGenerator"/> instead.
 /// </remarks>
 public static partial class YANRandom
 {
@@ -18,6 +20,10 @@ public static partial class YANRandom
     /// </summary>
     /// <param name="random">The random number generator.</param>
     /// <returns>A random 32-bit signed integer that includes the full range of possible values.</returns>
+    /// <remarks>
+    /// Not cryptographically secure: do not use it for passwords, tokens, keys or other secrets; use
+    /// <see cref="System.Security.Cryptography.RandomNumberGenerator"/> for those.
+    /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
     public static int NextInt32(this Random random) => random.NextInt32Implement();
@@ -27,6 +33,10 @@ public static partial class YANRandom
     /// </summary>
     /// <param name="random">The random number generator.</param>
     /// <returns>A random decimal value in [0, 1), uniformly distributed over the multiples of 10^-28.</returns>
+    /// <remarks>
+    /// Not cryptographically secure: do not use it for passwords, tokens, keys or other secrets; use
+    /// <see cref="System.Security.Cryptography.RandomNumberGenerator"/> for those.
+    /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
     public static decimal NextDecimal(this Random random) => random.NextDecimalImplement();
@@ -36,6 +46,10 @@ public static partial class YANRandom
     /// </summary>
     /// <param name="random">The random number generator.</param>
     /// <returns>A random boolean value, either <c>true</c> or <c>false</c>.</returns>
+    /// <remarks>
+    /// Not cryptographically secure: do not use it for passwords, tokens, keys or other secrets; use
+    /// <see cref="System.Security.Cryptography.RandomNumberGenerator"/> for those.
+    /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
     public static bool NextBool(this Random random) => random.NextBoolImplement();
@@ -45,8 +59,15 @@ public static partial class YANRandom
     /// </summary>
     /// <param name="random">The random number generator.</param>
     /// <param name="min">The inclusive lower bound of the random number returned. If <c>null</c>, <see cref="byte.MinValue"/> is used.</param>
-    /// <param name="max">The exclusive upper bound of the random number returned. If <c>null</c>, <see cref="byte.MaxValue"/> is used.</param>
+    /// <param name="max">
+    /// The exclusive upper bound of the random number returned. If <c>null</c>, the range goes up to and includes <see cref="byte.MaxValue"/>, so a call without bounds
+    /// covers every <see cref="byte"/> value.
+    /// </param>
     /// <returns>A random byte value within the specified range, or the default value if <paramref name="min"/> is greater than <paramref name="max"/>.</returns>
+    /// <remarks>
+    /// Not cryptographically secure: do not use it for passwords, tokens, keys or other secrets; use
+    /// <see cref="System.Security.Cryptography.RandomNumberGenerator"/> for those.
+    /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
     public static byte NextByte(this Random random, object? min = null, object? max = null) => random.NextByteImplement(min, max);
@@ -56,8 +77,15 @@ public static partial class YANRandom
     /// </summary>
     /// <param name="random">The random number generator.</param>
     /// <param name="min">The inclusive lower bound of the random number returned. If <c>null</c>, <see cref="sbyte.MinValue"/> is used.</param>
-    /// <param name="max">The exclusive upper bound of the random number returned. If <c>null</c>, <see cref="sbyte.MaxValue"/> is used.</param>
+    /// <param name="max">
+    /// The exclusive upper bound of the random number returned. If <c>null</c>, the range goes up to and includes <see cref="sbyte.MaxValue"/>, so a call without bounds
+    /// covers every <see cref="sbyte"/> value.
+    /// </param>
     /// <returns>A random signed byte value within the specified range, or the default value if <paramref name="min"/> is greater than <paramref name="max"/>.</returns>
+    /// <remarks>
+    /// Not cryptographically secure: do not use it for passwords, tokens, keys or other secrets; use
+    /// <see cref="System.Security.Cryptography.RandomNumberGenerator"/> for those.
+    /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
     public static sbyte NextSbyte(this Random random, object? min = null, object? max = null) => random.NextSbyteImplement(min, max);
@@ -67,8 +95,15 @@ public static partial class YANRandom
     /// </summary>
     /// <param name="random">The random number generator.</param>
     /// <param name="min">The inclusive lower bound of the random number returned. If <c>null</c>, <see cref="short.MinValue"/> is used.</param>
-    /// <param name="max">The exclusive upper bound of the random number returned. If <c>null</c>, <see cref="short.MaxValue"/> is used.</param>
+    /// <param name="max">
+    /// The exclusive upper bound of the random number returned. If <c>null</c>, the range goes up to and includes <see cref="short.MaxValue"/>, so a call without bounds
+    /// covers every <see cref="short"/> value.
+    /// </param>
     /// <returns>A random short value within the specified range, or the default value if <paramref name="min"/> is greater than <paramref name="max"/>.</returns>
+    /// <remarks>
+    /// Not cryptographically secure: do not use it for passwords, tokens, keys or other secrets; use
+    /// <see cref="System.Security.Cryptography.RandomNumberGenerator"/> for those.
+    /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
     public static short NextShort(this Random random, object? min = null, object? max = null) => random.NextShortImplement(min, max);
@@ -78,8 +113,15 @@ public static partial class YANRandom
     /// </summary>
     /// <param name="random">The random number generator.</param>
     /// <param name="min">The inclusive lower bound of the random number returned. If <c>null</c>, <see cref="ushort.MinValue"/> is used.</param>
-    /// <param name="max">The exclusive upper bound of the random number returned. If <c>null</c>, <see cref="ushort.MaxValue"/> is used.</param>
+    /// <param name="max">
+    /// The exclusive upper bound of the random number returned. If <c>null</c>, the range goes up to and includes <see cref="ushort.MaxValue"/>, so a call without bounds
+    /// covers every <see cref="ushort"/> value.
+    /// </param>
     /// <returns>A random unsigned short value within the specified range, or the default value if <paramref name="min"/> is greater than <paramref name="max"/>.</returns>
+    /// <remarks>
+    /// Not cryptographically secure: do not use it for passwords, tokens, keys or other secrets; use
+    /// <see cref="System.Security.Cryptography.RandomNumberGenerator"/> for those.
+    /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
     public static ushort NextUshort(this Random random, object? min = null, object? max = null) => random.NextUshortImplement(min, max);
@@ -89,8 +131,15 @@ public static partial class YANRandom
     /// </summary>
     /// <param name="random">The random number generator.</param>
     /// <param name="min">The inclusive lower bound of the random number returned. If <c>null</c>, <see cref="int.MinValue"/> is used.</param>
-    /// <param name="max">The exclusive upper bound of the random number returned. If <c>null</c>, <see cref="int.MaxValue"/> is used.</param>
+    /// <param name="max">
+    /// The exclusive upper bound of the random number returned. If <c>null</c>, the range goes up to and includes <see cref="int.MaxValue"/>, so a call without bounds
+    /// covers every <see cref="int"/> value.
+    /// </param>
     /// <returns>A random integer value within the specified range, or the default value if <paramref name="min"/> is greater than <paramref name="max"/>.</returns>
+    /// <remarks>
+    /// Not cryptographically secure: do not use it for passwords, tokens, keys or other secrets; use
+    /// <see cref="System.Security.Cryptography.RandomNumberGenerator"/> for those.
+    /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
     public static int NextInt(this Random random, object? min = null, object? max = null) => random.NextIntImplement(min, max);
@@ -100,8 +149,15 @@ public static partial class YANRandom
     /// </summary>
     /// <param name="random">The random number generator.</param>
     /// <param name="min">The inclusive lower bound of the random number returned. If <c>null</c>, <see cref="uint.MinValue"/> is used.</param>
-    /// <param name="max">The exclusive upper bound of the random number returned. If <c>null</c>, <see cref="uint.MaxValue"/> is used.</param>
+    /// <param name="max">
+    /// The exclusive upper bound of the random number returned. If <c>null</c>, the range goes up to and includes <see cref="uint.MaxValue"/>, so a call without bounds
+    /// covers every <see cref="uint"/> value.
+    /// </param>
     /// <returns>A random unsigned integer value within the specified range, or the default value if <paramref name="min"/> is greater than <paramref name="max"/>.</returns>
+    /// <remarks>
+    /// Not cryptographically secure: do not use it for passwords, tokens, keys or other secrets; use
+    /// <see cref="System.Security.Cryptography.RandomNumberGenerator"/> for those.
+    /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
     public static uint NextUint(this Random random, object? min = null, object? max = null) => random.NextUintImplement(min, max);
@@ -111,8 +167,15 @@ public static partial class YANRandom
     /// </summary>
     /// <param name="random">The random number generator.</param>
     /// <param name="min">The inclusive lower bound of the random number returned. If <c>null</c>, <see cref="long.MinValue"/> is used.</param>
-    /// <param name="max">The exclusive upper bound of the random number returned. If <c>null</c>, <see cref="long.MaxValue"/> is used.</param>
+    /// <param name="max">
+    /// The exclusive upper bound of the random number returned. If <c>null</c>, the range goes up to and includes <see cref="long.MaxValue"/>, so a call without bounds
+    /// covers every <see cref="long"/> value.
+    /// </param>
     /// <returns>A random long value within the specified range, or the default value if <paramref name="min"/> is greater than <paramref name="max"/>.</returns>
+    /// <remarks>
+    /// Not cryptographically secure: do not use it for passwords, tokens, keys or other secrets; use
+    /// <see cref="System.Security.Cryptography.RandomNumberGenerator"/> for those.
+    /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
     public static long NextLong(this Random random, object? min = null, object? max = null) => random.NextLongImplement(min, max);
@@ -122,10 +185,16 @@ public static partial class YANRandom
     /// </summary>
     /// <param name="random">The random number generator.</param>
     /// <param name="min">The inclusive lower bound of the random number returned. If <c>null</c>, <see cref="ulong.MinValue"/> is used.</param>
-    /// <param name="max">The exclusive upper bound of the random number returned. If <c>null</c>, <see cref="ulong.MaxValue"/> is used.</param>
+    /// <param name="max">
+    /// The exclusive upper bound of the random number returned. If <c>null</c>, the range goes up to and includes <see cref="ulong.MaxValue"/>, so a call without bounds
+    /// covers every <see cref="ulong"/> value.
+    /// </param>
     /// <returns>A random unsigned long value within the specified range, or the default value if <paramref name="min"/> is greater than <paramref name="max"/>.</returns>
     /// <remarks>
-    /// The range is half-open and uniform, so the default range never returns <see cref="ulong.MaxValue"/>.
+    /// The distribution is uniform. An explicit <paramref name="max"/> is exclusive; without it the range includes <see cref="ulong.MaxValue"/> (up to 8.x the default range
+    /// never returned it).
+    /// Not cryptographically secure: do not use it for passwords, tokens, keys or other secrets; use
+    /// <see cref="System.Security.Cryptography.RandomNumberGenerator"/> for those.
     /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
@@ -136,8 +205,15 @@ public static partial class YANRandom
     /// </summary>
     /// <param name="random">The random number generator.</param>
     /// <param name="min">The inclusive lower bound of the random number returned. If <c>null</c>, <see cref="nint.MinValue"/> is used.</param>
-    /// <param name="max">The exclusive upper bound of the random number returned. If <c>null</c>, <see cref="nint.MaxValue"/> is used.</param>
+    /// <param name="max">
+    /// The exclusive upper bound of the random number returned. If <c>null</c>, the range goes up to and includes <see cref="nint.MaxValue"/>, so a call without bounds
+    /// covers every <see cref="nint"/> value.
+    /// </param>
     /// <returns>A random native integer value within the specified range, or the default value if <paramref name="min"/> is greater than <paramref name="max"/>.</returns>
+    /// <remarks>
+    /// Not cryptographically secure: do not use it for passwords, tokens, keys or other secrets; use
+    /// <see cref="System.Security.Cryptography.RandomNumberGenerator"/> for those.
+    /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
     public static nint NextNint(this Random random, object? min = null, object? max = null) => random.NextNintImplement(min, max);
@@ -147,8 +223,15 @@ public static partial class YANRandom
     /// </summary>
     /// <param name="random">The random number generator.</param>
     /// <param name="min">The inclusive lower bound of the random number returned. If <c>null</c>, <see cref="nuint.MinValue"/> is used.</param>
-    /// <param name="max">The exclusive upper bound of the random number returned. If <c>null</c>, <see cref="nuint.MaxValue"/> is used.</param>
+    /// <param name="max">
+    /// The exclusive upper bound of the random number returned. If <c>null</c>, the range goes up to and includes <see cref="nuint.MaxValue"/>, so a call without bounds
+    /// covers every <see cref="nuint"/> value.
+    /// </param>
     /// <returns>A random unsigned native integer value within the specified range, or the default value if <paramref name="min"/> is greater than <paramref name="max"/>.</returns>
+    /// <remarks>
+    /// Not cryptographically secure: do not use it for passwords, tokens, keys or other secrets; use
+    /// <see cref="System.Security.Cryptography.RandomNumberGenerator"/> for those.
+    /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
     public static nuint NextNuint(this Random random, object? min = null, object? max = null) => random.NextNuintImplement(min, max);
@@ -164,6 +247,8 @@ public static partial class YANRandom
     /// The range is half-open: when rounding would produce <paramref name="max"/>, the largest <see cref="float"/> below it is returned instead.
     /// A range wider than <see cref="float.MaxValue"/> (for example from <see cref="float.MinValue"/> to <see cref="float.MaxValue"/>) is supported.
     /// If <paramref name="min"/> equals <paramref name="max"/>, <paramref name="min"/> is returned.
+    /// Not cryptographically secure: do not use it for passwords, tokens, keys or other secrets; use
+    /// <see cref="System.Security.Cryptography.RandomNumberGenerator"/> for those.
     /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
@@ -180,6 +265,8 @@ public static partial class YANRandom
     /// The range is half-open: when rounding would produce <paramref name="max"/>, the largest <see cref="double"/> below it is returned instead.
     /// A range wider than <see cref="double.MaxValue"/> (for example from <see cref="double.MinValue"/> to <see cref="double.MaxValue"/>) is supported.
     /// If <paramref name="min"/> equals <paramref name="max"/>, <paramref name="min"/> is returned.
+    /// Not cryptographically secure: do not use it for passwords, tokens, keys or other secrets; use
+    /// <see cref="System.Security.Cryptography.RandomNumberGenerator"/> for those.
     /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
@@ -196,6 +283,8 @@ public static partial class YANRandom
     /// The range is half-open: a value that rounding brings to <paramref name="max"/> is drawn again. A range wider than
     /// <see cref="decimal.MaxValue"/> (for example from <see cref="decimal.MinValue"/> to <see cref="decimal.MaxValue"/>) is supported.
     /// If <paramref name="min"/> equals <paramref name="max"/>, <paramref name="min"/> is returned.
+    /// Not cryptographically secure: do not use it for passwords, tokens, keys or other secrets; use
+    /// <see cref="System.Security.Cryptography.RandomNumberGenerator"/> for those.
     /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
@@ -206,11 +295,14 @@ public static partial class YANRandom
     /// </summary>
     /// <param name="random">The random number generator.</param>
     /// <param name="min">The inclusive lower bound of the random date returned. If <c>null</c>, <see cref="DateTime.MinValue"/> is used.</param>
-    /// <param name="max">The exclusive upper bound of the random date returned. If <c>null</c>, <see cref="DateTime.MaxValue"/> is used.</param>
+    /// <param name="max">The exclusive upper bound of the random date returned. If <c>null</c>, the range goes up to and includes <see cref="DateTime.MaxValue"/>.</param>
     /// <returns>A random DateTime value within the specified range, or the default value if <paramref name="min"/> is greater than <paramref name="max"/>.</returns>
     /// <remarks>
-    /// The result is a whole number of ticks in [<paramref name="min"/>, <paramref name="max"/>), so it keeps sub-second precision, and it has
+    /// The result is a whole number of ticks in [<paramref name="min"/>, <paramref name="max"/>) (in [<paramref name="min"/>, <see cref="DateTime.MaxValue"/>] when
+    /// <paramref name="max"/> is <c>null</c>), so it keeps sub-second precision, and it has
     /// the <see cref="DateTime.Kind"/> of <paramref name="min"/>. If <paramref name="min"/> equals <paramref name="max"/>, <paramref name="min"/> is returned.
+    /// Not cryptographically secure: do not use it for passwords, tokens, keys or other secrets; use
+    /// <see cref="System.Security.Cryptography.RandomNumberGenerator"/> for those.
     /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
@@ -221,6 +313,10 @@ public static partial class YANRandom
     /// </summary>
     /// <param name="random">The random number generator.</param>
     /// <returns>A random lowercase letter character from 'a' to 'z'.</returns>
+    /// <remarks>
+    /// Not cryptographically secure: do not use it for passwords, tokens, keys or other secrets; use
+    /// <see cref="System.Security.Cryptography.RandomNumberGenerator"/> for those.
+    /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
     public static char NextChar(this Random random) => random.NextCharImplement();
@@ -236,6 +332,8 @@ public static partial class YANRandom
     /// The range is half-open, like the other ranged <c>Next...</c> methods: <c>random.NextChar('a', 'f')</c> returns one of <c>'a'</c> to <c>'e'</c>.
     /// If <paramref name="min"/> equals <paramref name="max"/>, <paramref name="min"/> is returned. The bounds can be any characters; without bounds,
     /// <see cref="NextChar(Random)"/> returns a lowercase letter.
+    /// Not cryptographically secure: do not use it for passwords, tokens, keys or other secrets; use
+    /// <see cref="System.Security.Cryptography.RandomNumberGenerator"/> for those.
     /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
@@ -244,12 +342,16 @@ public static partial class YANRandom
     /// <summary>
     /// Generates a random string of lowercase letters with the specified size.
     /// </summary>
-    /// <param name="random">The random number generator that draws the length when <paramref name="size"/> is <c>null</c>; it does not draw the characters.</param>
-    /// <param name="size">The length of the string to generate. If <c>null</c>, a random length is used.</param>
+    /// <param name="random">The random number generator that draws the length (when <paramref name="size"/> is <c>null</c>) and every character.</param>
+    /// <param name="size">The length of the string to generate. If <c>null</c>, a random length from 0 to 255 is used.</param>
     /// <returns>A random string of lowercase letters with the specified size.</returns>
     /// <remarks>
-    /// The characters come from <see cref="Random.Shared"/>: <paramref name="random"/> only draws the length when <paramref name="size"/> is
-    /// <c>null</c> and is not used when a size is given, so a seeded <paramref name="random"/> does not give reproducible strings (nor did 8.3.3).
+    /// The length (when <paramref name="size"/> is <c>null</c>) and then the characters, one after another, are drawn from <paramref name="random"/>, so a seeded instance
+    /// gives reproducible strings: <c>new Random(42).NextString(8)</c> returns the same string every time. Each call takes one draw per character (plus one for the
+    /// length) from <paramref name="random"/>, so the values that instance gives afterwards depend on the length. Up to 8.x the characters came from
+    /// <see cref="Random.Shared"/>.
+    /// Not cryptographically secure: do not use it for passwords, tokens, keys or other secrets; use
+    /// <see cref="System.Security.Cryptography.RandomNumberGenerator"/> for those.
     /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
@@ -260,14 +362,20 @@ public static partial class YANRandom
     /// </summary>
     /// <typeparam name="T">The unmanaged type to generate a random value for.</typeparam>
     /// <param name="min">The inclusive lower bound of the random value returned. If <c>null</c>, the minimum value for the type is used.</param>
-    /// <param name="max">The exclusive upper bound of the random value returned. If <c>null</c>, the maximum value for the type is used.</param>
+    /// <param name="max">
+    /// The exclusive upper bound of the random value returned. If <c>null</c>, the maximum value for the type is used, included for the integer types,
+    /// <see cref="DateTime"/> and <see cref="char"/>.
+    /// </param>
     /// <returns>A random value of the specified type within the specified range.</returns>
     /// <remarks>
     /// Ranges are supported for the 13 numeric types, <see cref="DateTime"/> and <see cref="char"/> (a lowercase letter when both
-    /// bounds are <c>null</c>), with the same rules as the corresponding <c>Next...</c> method. <see cref="bool"/> gets a random value; any
+    /// bounds are <c>null</c>), with the same rules as the corresponding <c>Next...</c> method: without bounds an integer type covers its whole range, including
+    /// <c>MaxValue</c>, and <see cref="float"/>, <see cref="double"/> and <see cref="decimal"/> use <c>MinValue / 100</c> to <c>MaxValue / 100</c>. <see cref="bool"/> gets a random value; any
     /// other type ignores the bounds and gets a random <see cref="bool"/> converted to <typeparamref name="T"/>, which for <see cref="Guid"/>,
     /// <see cref="TimeSpan"/> and most enums is always <c>default(T)</c> (<see cref="Guid.Empty"/>, <see cref="DayOfWeek.Sunday"/>), not a
     /// random value. Values come from <see cref="Random.Shared"/>, so concurrent calls are safe.
+    /// Not cryptographically secure: do not use it for passwords, tokens, keys or other secrets; use
+    /// <see cref="System.Security.Cryptography.RandomNumberGenerator"/> for those.
     /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
@@ -292,6 +400,8 @@ public static partial class YANRandom
     /// instead, which ignores the bounds of a <see cref="bool"/>, <see cref="Guid"/> or enum (a random <see cref="bool"/>, <see cref="Guid.Empty"/>,
     /// the zero value of most enums); such a call now returns <paramref name="min"/> or <paramref name="max"/> as well. To pick one of two values,
     /// pass them as an array: <c>YANRandom.GenerateRandom(new[] { a, b })</c>.
+    /// Not cryptographically secure: do not use it for passwords, tokens, keys or other secrets; use
+    /// <see cref="System.Security.Cryptography.RandomNumberGenerator"/> for those.
     /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
@@ -305,6 +415,8 @@ public static partial class YANRandom
     /// <returns>A random value selected from the input collection, or the default value if the input is <c>null</c> or empty.</returns>
     /// <remarks>
     /// This method selects a single random element from the input collection.
+    /// Not cryptographically secure: do not use it for passwords, tokens, keys or other secrets; use
+    /// <see cref="System.Security.Cryptography.RandomNumberGenerator"/> for those.
     /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
@@ -320,6 +432,8 @@ public static partial class YANRandom
     /// This method provides a convenient way to select a random value from an array without having to explicitly cast it to <see cref="IEnumerable{T}"/>.
     /// A call with exactly two separate arguments binds to <see cref="GenerateRandom{T}(T, T)"/> instead, which returns a value in the range
     /// between them for numeric types, <see cref="DateTime"/> and <see cref="char"/>; to pick one of two such values, pass an array.
+    /// Not cryptographically secure: do not use it for passwords, tokens, keys or other secrets; use
+    /// <see cref="System.Security.Cryptography.RandomNumberGenerator"/> for those.
     /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]

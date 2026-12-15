@@ -21,16 +21,17 @@ public static partial class YANProcess
     /// </param>
     /// <returns>A task that represents the asynchronous kill operation.</returns>
     /// <exception cref="Exception">
-    /// When a process cannot be killed (for example <see cref="InvalidOperationException"/> when it is an ancestor of the calling process), the other processes
-    /// (for all names) are still killed and every process handle is disposed; then the first exception is rethrown with its original type.
+    /// When a process cannot be killed (for example <see cref="System.ComponentModel.Win32Exception"/> for access denied), the other processes (for all names) are
+    /// still killed and every process handle is disposed; then a single failure is rethrown with its original type, and several failures (of one or more names) are
+    /// thrown together as an <see cref="AggregateException"/> whose <see cref="AggregateException.InnerExceptions"/> hold every one of them.
     /// </exception>
     /// <remarks>
-    /// Each name is matched as described for <see cref="KillAllProcessesByName(string?)"/>: the file name as given first, then without its extension if nothing matched.
-    /// The calling process is never killed. Each process is killed together with its entire process tree (all descendants, whatever their names), except a matching
-    /// process that is an ancestor of the calling process: .NET refuses to kill that tree, so that process keeps running and the refusal counts as a failure.
+    /// Each name is matched as described for <see cref="KillAllProcessesByName(string?)"/>: the file name as given first, then without its extension if nothing matched,
+    /// and for a name that contains a directory only the processes started from that file. The calling process is never killed. Each process is killed with
+    /// <see cref="Process.Kill()"/>, so its descendant processes keep running (up to 8.x their trees were killed too; to do that, use
+    /// <see cref="KillAllProcessesByNames{TNames}(TNames, bool, CancellationToken)"/> with <c>entireProcessTree: true</c>).
     /// Every matching process is signalled first; then it waits for each to exit before completing, without a time limit (to limit the wait, use
-    /// <see cref="KillAllProcessesByNames{TNames}(TNames, CancellationToken)"/>; to keep descendant processes running, use
-    /// <see cref="KillAllProcessesByNames{TNames}(TNames, bool, CancellationToken)"/>).
+    /// <see cref="KillAllProcessesByNames{TNames}(TNames, CancellationToken)"/>).
     /// The operation is performed in parallel for all process names.
     /// </remarks>
     [DebuggerHidden]
@@ -38,7 +39,7 @@ public static partial class YANProcess
     public static async Task KillAllProcessesByNames(this IEnumerable<string?>? names) => await names.KillAllProcessesByNamesImplement();
 
     /// <summary>
-    /// Kills all processes with names matching any of the specified names, each with its entire process tree, and waits for them to exit until the cancellation
+    /// Kills all processes with names matching any of the specified names, without their process trees, and waits for them to exit until the cancellation
     /// token is canceled.
     /// </summary>
     /// <typeparam name="TNames">
@@ -60,8 +61,9 @@ public static partial class YANProcess
     /// A failure to kill a process takes precedence: that exception is thrown instead (see the next exception description).
     /// </exception>
     /// <exception cref="Exception">
-    /// When a process cannot be killed (for example <see cref="InvalidOperationException"/> when it is an ancestor of the calling process), the other processes
-    /// (for all names) are still killed and every process handle is disposed; then the first exception is rethrown with its original type.
+    /// When a process cannot be killed (for example <see cref="System.ComponentModel.Win32Exception"/> for access denied), the other processes (for all names) are
+    /// still killed and every process handle is disposed; then a single failure is rethrown with its original type, and several failures (of one or more names) are
+    /// thrown together as an <see cref="AggregateException"/> whose <see cref="AggregateException.InnerExceptions"/> hold every one of them.
     /// </exception>
     /// <remarks>
     /// This method behaves like <see cref="KillAllProcessesByNames(IEnumerable{string?})"/>, except that the wait for the processes to exit ends when
@@ -85,8 +87,8 @@ public static partial class YANProcess
     /// and the other names are still processed.
     /// </param>
     /// <param name="entireProcessTree">
-    /// <c>true</c> to kill each matching process together with all of its descendant processes, as <see cref="KillAllProcessesByNames(IEnumerable{string?})"/> does;
-    /// <c>false</c> to kill only the matching processes, so that their descendant processes keep running.
+    /// <c>true</c> to kill each matching process together with all of its descendant processes; <c>false</c> to kill only the matching processes, so that their
+    /// descendant processes keep running, as <see cref="KillAllProcessesByNames(IEnumerable{string?})"/> does.
     /// </param>
     /// <param name="cancellationToken">
     /// A token that cancels the wait for the processes to exit. For a timeout, pass the token of a <see cref="CancellationTokenSource"/> created with
@@ -100,13 +102,14 @@ public static partial class YANProcess
     /// </exception>
     /// <exception cref="Exception">
     /// When a process cannot be killed (for example, with <paramref name="entireProcessTree"/> <c>true</c>, <see cref="InvalidOperationException"/> when it is an
-    /// ancestor of the calling process), the other processes (for all names) are still killed and every process handle is disposed; then the first exception is
-    /// rethrown with its original type.
+    /// ancestor of the calling process), the other processes (for all names) are still killed and every process handle is disposed; then a single failure is rethrown
+    /// with its original type, and several failures (of one or more names) are thrown together as an <see cref="AggregateException"/> whose
+    /// <see cref="AggregateException.InnerExceptions"/> hold every one of them.
     /// </exception>
     /// <remarks>
     /// Each name is matched as described for <see cref="KillAllProcessesByName(string?)"/>, and each matching process is killed as described for
     /// <see cref="KillAllProcessesByName(string?, bool, CancellationToken)"/>: with <c>entireProcessTree: false</c>, descendant processes keep running and a matching
-    /// ancestor of the calling process is killed on its own instead of being refused. The calling process is never killed.
+    /// ancestor of the calling process is killed on its own; with <c>true</c>, descendants are killed too and a matching ancestor's tree is refused. The calling process is never killed.
     /// The matching processes of each name are signalled before the method waits for them to exit; the names are processed in parallel.
     /// </remarks>
     [DebuggerHidden]
@@ -123,16 +126,17 @@ public static partial class YANProcess
     /// </param>
     /// <returns>A task that represents the asynchronous kill operation.</returns>
     /// <exception cref="Exception">
-    /// When a process cannot be killed (for example <see cref="InvalidOperationException"/> when it is an ancestor of the calling process), the other processes
-    /// (for all names) are still killed and every process handle is disposed; then the first exception is rethrown with its original type.
+    /// When a process cannot be killed (for example <see cref="System.ComponentModel.Win32Exception"/> for access denied), the other processes (for all names) are
+    /// still killed and every process handle is disposed; then a single failure is rethrown with its original type, and several failures (of one or more names) are
+    /// thrown together as an <see cref="AggregateException"/> whose <see cref="AggregateException.InnerExceptions"/> hold every one of them.
     /// </exception>
     /// <remarks>
     /// This method provides a convenient way to kill processes by name without having to explicitly create a collection.
-    /// Each name is matched as described for <see cref="KillAllProcessesByName(string?)"/>: the file name as given first, then without its extension if nothing matched.
-    /// The calling process is never killed. Each process is killed together with its entire process tree (all descendants, whatever their names), except a matching
-    /// process that is an ancestor of the calling process: .NET refuses to kill that tree, so that process keeps running and the refusal counts as a failure.
+    /// Each name is matched as described for <see cref="KillAllProcessesByName(string?)"/>: the file name as given first, then without its extension if nothing matched,
+    /// and for a name that contains a directory only the processes started from that file. The calling process is never killed. Each process is killed with
+    /// <see cref="Process.Kill()"/>, so its descendant processes keep running (up to 8.x their trees were killed too).
     /// Every matching process is signalled first; then it waits for each to exit before completing, without a time limit (the <c>entireProcessTree</c> and
-    /// cancellation overloads take a collection, for example an array: <c>new[] { "a", "b" }.KillAllProcessesByNames(false, token)</c>).
+    /// cancellation overloads take a collection, for example an array: <c>new[] { "a", "b" }.KillAllProcessesByNames(true, token)</c>).
     /// The operation is performed in parallel for all process names.
     /// </remarks>
     [DebuggerHidden]

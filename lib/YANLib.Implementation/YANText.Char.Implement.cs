@@ -61,15 +61,17 @@ internal static partial class YANText
 
     #region EqualsIgnoreCase
 
-    internal static bool EqualsIgnoreCaseImplement(this char input1, char input2) => input1.LowerInvariantImplement() == input2.LowerInvariantImplement();
+    // Upper-case invariant folding, as string.Equals(..., StringComparison.OrdinalIgnoreCase) does for each char, so that the char and
+    // string forms agree (8.x compared the lower-case forms, so 'K' (U+212A KELVIN SIGN) equalled 'k' here but not in the string form).
+    internal static bool EqualsIgnoreCaseImplement(this char input1, char input2) => char.ToUpperInvariant(input1) == char.ToUpperInvariant(input2);
 
-    internal static bool NotEqualsIgnoreCaseImplement(this char input1, char input2) => input1.LowerInvariantImplement() != input2.LowerInvariantImplement();
+    internal static bool NotEqualsIgnoreCaseImplement(this char input1, char input2) => char.ToUpperInvariant(input1) != char.ToUpperInvariant(input2);
 
     #endregion
 
     #region Lower
 
-    internal static char LowerImplement(this char input) => input.IsWhiteSpaceEmptyImplement() ? input : char.ToLower(input);
+    internal static char LowerImplement(this char input) => input.IsWhiteSpaceEmptyImplement() ? input : char.ToLowerInvariant(input);
 
     internal static char LowerInvariantImplement(this char input) => input.IsWhiteSpaceEmptyImplement() ? input : char.ToLowerInvariant(input);
 
@@ -81,7 +83,7 @@ internal static partial class YANText
 
     #region Upper
 
-    internal static char UpperImplement(this char input) => input.IsWhiteSpaceEmptyImplement() ? input : char.ToUpper(input);
+    internal static char UpperImplement(this char input) => input.IsWhiteSpaceEmptyImplement() ? input : char.ToUpperInvariant(input);
 
     internal static char UpperInvariantImplement(this char input) => input.IsWhiteSpaceEmptyImplement() ? input : char.ToUpperInvariant(input);
 

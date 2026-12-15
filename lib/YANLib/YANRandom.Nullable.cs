@@ -20,6 +20,8 @@ public static partial class YANRandom
     /// <remarks>
     /// This method supports generating random values for built-in types including numeric types,
     /// booleans, characters, strings, and dates. For unsupported types, a random boolean value is returned.
+    /// Not cryptographically secure: do not use it for passwords, tokens, keys or other secrets; use
+    /// <see cref="System.Security.Cryptography.RandomNumberGenerator"/> for those.
     /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]

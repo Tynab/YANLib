@@ -3,6 +3,29 @@ namespace YANLib.Implementation;
 
 internal static partial class YANRandom
 {
+    #region Private
+
+    // A uniform offset in [0, range), range at least 1 (0 gives 0): drawn as a signed 64-bit value shifted down by 2^63, so that
+    // Random.NextInt64 covers the whole unsigned range.
+    private static ulong NextOffset(Random random, ulong range) => unchecked((ulong)(random.NextInt64(long.MinValue, long.MinValue + (long)range) - long.MinValue));
+
+    // A uniform offset in [0, range], range up to ulong.MaxValue (the whole 64-bit range, drawn from 8 random bytes).
+    private static ulong NextOffsetInclusive(Random random, ulong range)
+    {
+        if (range is not ulong.MaxValue)
+        {
+            return NextOffset(random, range + 1);
+        }
+
+        Span<byte> bytes = stackalloc byte[sizeof(ulong)];
+
+        random.NextBytes(bytes);
+
+        return BitConverter.ToUInt64(bytes);
+    }
+
+    #endregion
+
     internal static int NextInt32Implement(this Random random) => random.Next(0, 1 << 4) << 28 | random.Next(0, 1 << 28);
 
     internal static decimal NextDecimalImplement(this Random random)
@@ -23,7 +46,8 @@ internal static partial class YANRandom
         var minValue = min is null ? byte.MinValue : min.ParseImplement<byte>();
         var maxValue = max is null ? byte.MaxValue : max.ParseImplement<byte>();
 
-        return minValue > maxValue ? default : random.Next(minValue, maxValue).ParseImplement<byte>();
+        // a null max includes byte.MaxValue; an explicit max is exclusive
+        return minValue > maxValue ? default : random.Next(minValue, max is null ? maxValue + 1 : maxValue).ParseImplement<byte>();
     }
 
     internal static sbyte NextSbyteImplement(this Random random, object? min = null, object? max = null)
@@ -31,7 +55,8 @@ internal static partial class YANRandom
         var minValue = min is null ? sbyte.MinValue : min.ParseImplement<sbyte>();
         var maxValue = max is null ? sbyte.MaxValue : max.ParseImplement<sbyte>();
 
-        return minValue > maxValue ? default : random.Next(minValue, maxValue).ParseImplement<sbyte>();
+        // a null max includes sbyte.MaxValue; an explicit max is exclusive
+        return minValue > maxValue ? default : random.Next(minValue, max is null ? maxValue + 1 : maxValue).ParseImplement<sbyte>();
     }
 
     internal static short NextShortImplement(this Random random, object? min = null, object? max = null)
@@ -39,7 +64,8 @@ internal static partial class YANRandom
         var minValue = min is null ? short.MinValue : min.ParseImplement<short>();
         var maxValue = max is null ? short.MaxValue : max.ParseImplement<short>();
 
-        return minValue > maxValue ? default : random.Next(minValue, maxValue).ParseImplement<short>();
+        // a null max includes short.MaxValue; an explicit max is exclusive
+        return minValue > maxValue ? default : random.Next(minValue, max is null ? maxValue + 1 : maxValue).ParseImplement<short>();
     }
 
     internal static ushort NextUshortImplement(this Random random, object? min = null, object? max = null)
@@ -47,7 +73,8 @@ internal static partial class YANRandom
         var minValue = min is null ? ushort.MinValue : min.ParseImplement<ushort>();
         var maxValue = max is null ? ushort.MaxValue : max.ParseImplement<ushort>();
 
-        return minValue > maxValue ? default : random.Next(minValue, maxValue).ParseImplement<ushort>();
+        // a null max includes ushort.MaxValue; an explicit max is exclusive
+        return minValue > maxValue ? default : random.Next(minValue, max is null ? maxValue + 1 : maxValue).ParseImplement<ushort>();
     }
 
     internal static int NextIntImplement(this Random random, object? min = null, object? max = null)
@@ -55,7 +82,8 @@ internal static partial class YANRandom
         var minValue = min is null ? int.MinValue : min.ParseImplement<int>();
         var maxValue = max is null ? int.MaxValue : max.ParseImplement<int>();
 
-        return minValue > maxValue ? default : random.Next(minValue, maxValue);
+        // a null max includes int.MaxValue; an explicit max is exclusive
+        return minValue > maxValue ? default : max is null ? (int)random.NextInt64(minValue, (long)maxValue + 1) : random.Next(minValue, maxValue);
     }
 
     internal static uint NextUintImplement(this Random random, object? min = null, object? max = null)
@@ -63,7 +91,8 @@ internal static partial class YANRandom
         var minValue = min is null ? uint.MinValue : min.ParseImplement<uint>();
         var maxValue = max is null ? uint.MaxValue : max.ParseImplement<uint>();
 
-        return minValue > maxValue ? default : random.NextInt64(minValue, maxValue).ParseImplement<uint>();
+        // a null max includes uint.MaxValue; an explicit max is exclusive
+        return minValue > maxValue ? default : (uint)random.NextInt64(minValue, max is null ? (long)maxValue + 1 : maxValue);
     }
 
     internal static long NextLongImplement(this Random random, object? min = null, object? max = null)
@@ -71,7 +100,13 @@ internal static partial class YANRandom
         var minValue = min is null ? long.MinValue : min.ParseImplement<long>();
         var maxValue = max is null ? long.MaxValue : max.ParseImplement<long>();
 
-        return minValue > maxValue ? default : random.NextInt64(minValue, maxValue);
+        if (minValue > maxValue)
+        {
+            return default;
+        }
+
+        // a null max includes long.MaxValue; an explicit max is exclusive
+        return max is null ? unchecked(minValue + (long)NextOffsetInclusive(random, (ulong)maxValue - (ulong)minValue)) : random.NextInt64(minValue, maxValue);
     }
 
     internal static ulong NextUlongImplement(this Random random, object? min = null, object? max = null)
@@ -84,12 +119,11 @@ internal static partial class YANRandom
             return default;
         }
 
-        // the offset in [0, max - min) drawn as a signed 64-bit value shifted down by 2^63 (as NextNuint does): uniform, and max is
-        // exclusive as documented (8.3.3 returned rand % (max - min + 1) + min, which included max and was biased)
+        // uniform over [min, max): an explicit max is exclusive (8.3.3 returned rand % (max - min + 1) + min, which was biased);
+        // a null max includes ulong.MaxValue
         var range = maxValue - minValue;
-        var offset = unchecked((ulong)(random.NextInt64(long.MinValue, long.MinValue + (long)range) - long.MinValue));
 
-        return minValue + offset;
+        return minValue + (max is null ? NextOffsetInclusive(random, range) : NextOffset(random, range));
     }
 
     internal static nint NextNintImplement(this Random random, object? min = null, object? max = null)
@@ -97,7 +131,13 @@ internal static partial class YANRandom
         var minValue = min is null ? nint.MinValue : min.ParseImplement<nint>();
         var maxValue = max is null ? nint.MaxValue : max.ParseImplement<nint>();
 
-        return minValue > maxValue ? default : (nint)random.NextInt64(minValue, maxValue);
+        if (minValue > maxValue)
+        {
+            return default;
+        }
+
+        // a null max includes nint.MaxValue; an explicit max is exclusive
+        return max is null ? unchecked((nint)((long)minValue + (long)NextOffsetInclusive(random, (ulong)(long)maxValue - (ulong)(long)minValue))) : (nint)random.NextInt64(minValue, maxValue);
     }
 
     internal static nuint NextNuintImplement(this Random random, object? min = null, object? max = null)
@@ -110,12 +150,11 @@ internal static partial class YANRandom
             return default;
         }
 
-        // draw the offset in [0, max - min) as a signed 64-bit value shifted down by 2^63, so that Random.NextInt64 covers the whole
-        // unsigned range (8.3.3 produced a negative value about half of the time, which then became 0)
+        // the offset covers the whole unsigned range (8.3.3 produced a negative value about half of the time, which then became 0);
+        // a null max includes nuint.MaxValue, an explicit max is exclusive
         var range = (ulong)(maxValue - minValue);
-        var offset = unchecked((ulong)(random.NextInt64(long.MinValue, long.MinValue + (long)range) - long.MinValue));
 
-        return minValue + (nuint)offset;
+        return minValue + (nuint)(max is null ? NextOffsetInclusive(random, range) : NextOffset(random, range));
     }
 
     internal static float NextSingleImplement(this Random random, object? min = null, object? max = null)
@@ -189,8 +228,9 @@ internal static partial class YANRandom
         var minValue = min is null ? DateTime.MinValue : min.ParseImplement<DateTime>();
         var maxValue = max is null ? DateTime.MaxValue : max.ParseImplement<DateTime>();
 
-        // whole ticks in [min, max), with the Kind of min (8.3.3 drew from [0, max - min] and so could return max)
-        return minValue > maxValue ? default : minValue.AddTicks(random.NextInt64((maxValue - minValue).Ticks));
+        // whole ticks in [min, max), with the Kind of min (8.3.3 drew from [0, max - min] and so could return max); a null max
+        // includes DateTime.MaxValue
+        return minValue > maxValue ? default : minValue.AddTicks(random.NextInt64((maxValue - minValue).Ticks + (max is null ? 1 : 0)));
     }
 
     internal static char NextCharImplement(this Random random)
@@ -201,7 +241,8 @@ internal static partial class YANRandom
     }
 
     /// <summary>
-    /// A character in [<paramref name="min"/>, <paramref name="max"/>); without either bound, a lowercase letter like <see cref="NextCharImplement(Random)"/>.
+    /// A character in [<paramref name="min"/>, <paramref name="max"/>), or in [<paramref name="min"/>, <see cref="char.MaxValue"/>] when only <paramref name="max"/> is
+    /// <c>null</c>; without either bound, a lowercase letter like <see cref="NextCharImplement(Random)"/>.
     /// </summary>
     internal static char NextCharImplement(this Random random, object? min, object? max)
     {
@@ -211,9 +252,9 @@ internal static partial class YANRandom
         }
 
         var minValue = min is null ? char.MinValue : min.ParseImplement<char>();
-        var maxValue = max is null ? char.MaxValue : max.ParseImplement<char>();
 
-        return random.NextCharImplement(minValue, maxValue);
+        // a null max includes char.MaxValue; an explicit max is exclusive
+        return max is null ? (char)random.Next(minValue, char.MaxValue + 1) : random.NextCharImplement(minValue, max.ParseImplement<char>());
     }
 
     /// <summary>
@@ -222,7 +263,20 @@ internal static partial class YANRandom
     /// </summary>
     internal static char NextCharImplement(this Random random, char min, char max) => min > max ? default : (char)random.Next(min, max);
 
-    internal static string NextStringImplement(this Random random, object? size = null) => string.Concat(GenerateRandomsImplement<char>(size: size ?? random.NextByteImplement()));
+    // The length (when size is null) and then every character are drawn from random, in order, so a seeded Random gives the same
+    // string every time; 8.x drew the characters from Random.Shared.
+    internal static string NextStringImplement(this Random random, object? size = null)
+    {
+        var length = size is null ? random.NextByteImplement() : size.ParseImplement<uint>().ParseImplement<int>();
+
+        return length is 0 ? string.Empty : string.Create(length, random, static (chars, random) =>
+        {
+            for (var i = 0; i < chars.Length; i++)
+            {
+                chars[i] = random.NextCharImplement();
+            }
+        });
+    }
 
     internal static T GenerateRandomImplement<T>(object? min = null, object? max = null) where T : unmanaged
     {
@@ -262,15 +316,16 @@ internal static partial class YANRandom
         || typeof(T) == typeof(DateTime) || typeof(T) == typeof(char) || typeof(T) == typeof(byte) || typeof(T) == typeof(sbyte) || typeof(T) == typeof(short)
         || typeof(T) == typeof(ushort) || typeof(T) == typeof(uint) || typeof(T) == typeof(ulong) || typeof(T) == typeof(nint) || typeof(T) == typeof(nuint);
 
+    // The input is read once: a list is indexed, any other sequence is copied first.
     internal static T GenerateRandomImplement<T>(this IEnumerable<T>? input) where T : unmanaged
     {
-        if (input.IsNullEmptyImplement())
+        if (input is null)
         {
             return default;
         }
 
         var list = input as IList<T> ?? [.. input];
 
-        return list[GenerateRandomImplement<int>(0, list.Count)];
+        return list.Count is 0 ? default : list[Random.Shared.Next(list.Count)];
     }
 }

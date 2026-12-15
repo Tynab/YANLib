@@ -11,7 +11,7 @@ internal static partial class YANText
     // Filter and CleanSpace build inputs up to this length on the stack, longer ones in a pooled array.
     private const int STACKALLOC_CHAR_THRESHOLD = 256;
 
-    // FormatName reuses one StringBuilder per thread (like the BCL's internal StringBuilderCache): with its culture-aware
+    // FormatName reuses one StringBuilder per thread (like the BCL's internal StringBuilderCache): with its per-char
     // casing calls this measured faster than a stackalloc or pooled buffer. A builder that grew past this capacity is not kept.
     private const int MAX_CACHED_BUILDER_CAPACITY = 1024;
 
@@ -70,7 +70,7 @@ internal static partial class YANText
 
     #endregion
 
-    internal static string? TitleImplement(this string? input) => input.IsNullWhiteSpaceImplement() ? input : CurrentCulture.TextInfo.ToTitleCase(input.LowerImplement()!);
+    internal static string? TitleImplement(this string? input) => input.IsNullWhiteSpaceImplement() ? input : InvariantCulture.TextInfo.ToTitleCase(input.LowerImplement()!);
 
     internal static string? CapitalizeImplement(this string? input) => input.IsNullWhiteSpaceImplement() ? input : string.Create(input.Length, input, static (output, source) =>
     {
@@ -143,8 +143,8 @@ internal static partial class YANText
     }
 
     // Words are separated by any run of white-space and punctuation characters and joined with a single space; digits are
-    // dropped without ending a word. The first character kept in each word is upper-cased and the others lower-cased (current
-    // culture), so a word that starts with a symbol keeps its letters in lower case ("$john"). There is no leading or trailing space.
+    // dropped without ending a word. The first character kept in each word is upper-cased and the others lower-cased (invariant
+    // culture, like the other casing helpers), so a word that starts with a symbol keeps its letters in lower case ("$john"). There is no leading or trailing space.
     internal static string? FormatNameImplement(this string? input)
     {
         if (input.IsNullWhiteSpaceImplement())

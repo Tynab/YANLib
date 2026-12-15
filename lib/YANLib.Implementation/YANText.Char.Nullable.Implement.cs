@@ -54,15 +54,17 @@ internal static partial class YANText
 
     #region EqualsIgnoreCase
 
-    internal static bool EqualsIgnoreCaseImplement(this char? input1, char? input2) => input1.LowerInvariantImplement() == input2.LowerInvariantImplement();
+    // null equals only null; two chars compare as in the char form (upper-case invariant folding).
+    internal static bool EqualsIgnoreCaseImplement(this char? input1, char? input2)
+        => input1.HasValue ? input2.HasValue && input1.Value.EqualsIgnoreCaseImplement(input2.Value) : !input2.HasValue;
 
-    internal static bool NotEqualsIgnoreCaseImplement(this char? input1, char? input2) => input1.LowerInvariantImplement() != input2.LowerInvariantImplement();
+    internal static bool NotEqualsIgnoreCaseImplement(this char? input1, char? input2) => !input1.EqualsIgnoreCaseImplement(input2);
 
     #endregion
 
     #region Lower
 
-    internal static char? LowerImplement(this char? input) => input.IsNullEmptyImplement() ? input : char.ToLower(input.Value);
+    internal static char? LowerImplement(this char? input) => input.IsNullEmptyImplement() ? input : char.ToLowerInvariant(input.Value);
 
     internal static char? LowerInvariantImplement(this char? input) => input.IsNullEmptyImplement() ? input : char.ToLowerInvariant(input.Value);
 
@@ -74,7 +76,7 @@ internal static partial class YANText
 
     #region Upper
 
-    internal static char? UpperImplement(this char? input) => input.IsNullEmptyImplement() ? input : char.ToUpper(input.Value);
+    internal static char? UpperImplement(this char? input) => input.IsNullEmptyImplement() ? input : char.ToUpperInvariant(input.Value);
 
     internal static char? UpperInvariantImplement(this char? input) => input.IsNullEmptyImplement() ? input : char.ToUpperInvariant(input.Value);
 

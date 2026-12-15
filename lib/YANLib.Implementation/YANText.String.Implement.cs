@@ -32,7 +32,7 @@ internal static partial class YANText
 
     #region Lower
 
-    internal static string? LowerImplement(this string? input) => input.IsNullWhiteSpaceImplement() ? input : input.ToLower();
+    internal static string? LowerImplement(this string? input) => input.IsNullWhiteSpaceImplement() ? input : input.ToLower(CultureInfo.InvariantCulture);
 
     internal static string? LowerInvariantImplement(this string? input) => input.IsNullWhiteSpaceImplement() ? input : input.ToLower(CultureInfo.InvariantCulture);
 
@@ -40,7 +40,7 @@ internal static partial class YANText
 
     #region Upper
 
-    internal static string? UpperImplement(this string? input) => input.IsNullWhiteSpaceImplement() ? input : input.ToUpper();
+    internal static string? UpperImplement(this string? input) => input.IsNullWhiteSpaceImplement() ? input : input.ToUpper(CultureInfo.InvariantCulture);
 
     internal static string? UpperInvariantImplement(this string? input) => input.IsNullWhiteSpaceImplement() ? input : input.ToUpper(CultureInfo.InvariantCulture);
 
