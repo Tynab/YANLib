@@ -33,16 +33,18 @@
 		<PackAsTool>False</PackAsTool>
 		<PackageReadmeFile>README.md</PackageReadmeFile>
 		<RepositoryType>git</RepositoryType>
-		<PackageReleaseNotes>### YANLib 8.5.0 – Word Case Conversion and Parity
+		<PackageReleaseNotes>### YANLib 9.0.0 – Predictable Conversions and Safer Defaults
 
-* **New API**: `YANText` word case conversion: `CamelCase`, `PascalCase`, `SnakeLowerCase`, `SnakeUpperCase`, `KebabLowerCase` and `KebabUpperCase` for a string or a `List&lt;string?&gt;`, and `CamelCases`, `PascalCases`, ... for a collection, with invariant-culture casing (`"HTTPServer".SnakeLowerCase()` is `http_server`); `YANMath.IsEven`/`IsOdd` for every number type that implements `INumberBase&lt;T&gt;`, with nullable overloads (`null` is neither).
+* **Breaking**: `Parse` and the collection conversions use the invariant culture, reject thousands separators and treat a fraction as a failure for integer targets; `YANMath` throws `OverflowException` / `ArgumentOutOfRangeException` for integer and `decimal` results instead of returning 0; `PropertyExpression` is properties-only; `YANJson` lets non-JSON exceptions propagate; `KillAllProcessesByName` no longer kills process trees by default; `GetWeekOfYear` is ISO 8601; `YANText` casing is invariant; Snowflake `Extract*` overloads lose the ignored `sequence` parameter.
+* **Fixes**: every collection helper enumerates its input once; `Copy()` copies getter-only collections and refuses types it cannot build; Snowflake waits out a clock step back of up to 5 ms and refuses a second epoch on one generator; seeded `NextString` is reproducible.
+* **New API**: `YANJson.TryDeserialize`/`TryDeserializeFromBytes`, `YANDateTime.ConvertTimeZone`, time zone IDs in `ChangeTimeZone`.
 * **Package**: API validated against 8.4.0.
 
 Full list: [CHANGELOG.md](https://github.com/Tynab/YANLib/blob/main/CHANGELOG.md). Documentation: [https://github.com/Tynab/YANLib/wiki](https://github.com/Tynab/YANLib/wiki)</PackageReleaseNotes>
 		<PackageLicenseExpression>MIT</PackageLicenseExpression>
 		<PackageRequireLicenseAcceptance>False</PackageRequireLicenseAcceptance>
 		<PackageId>Tynab.YANLib</PackageId>
-		<Version>8.5.0</Version>
+		<Version>9.0.0</Version>
 		<LangVersion>12</LangVersion>
 		<ProduceReferenceAssembly>True</ProduceReferenceAssembly>
 		<GenerateDocumentationFile>True</GenerateDocumentationFile>

@@ -18,6 +18,8 @@ This page records the design decisions found during the 8.3.3 review (Areas A-E)
 
 ### Culture dependency of Parse and Convert
 
+**Done in 9.0.0: the invariant default.** `Parse`, `Parses`, the YANEnumerable conversions, YANMath text elements and a `null` provider in `ParseWith` use `CultureInfo.InvariantCulture`, without thousands separators; YANText casing is invariant too.
+
 *Area:* Parse / collections
 
 **Chosen for 8.4.0: additive IFormatProvider overloads, CurrentCulture stays the default (option 2). Invariant default is a 9.0 item. Done in 8.4.0 (ccdf3e9, 517386d): `ParseWith<T>(this object?, IFormatProvider?)` (rules of `Parse<T>()`), `ParseWith<T>(this object?, IFormatProvider?, object? defaultValue, IEnumerable<string?>? / params string?[]? format) where T : unmanaged`, and `ParsesWith<T>` for the `IEnumerable<object?>` and non-generic `IEnumerable` forms of both (YANUnmanaged.md, Culture). They have a new name because a `Parse<T>(object?, IFormatProvider)` overload would silently rebind `x.Parse<int>(CultureInfo.InvariantCulture)` and `x.Parse<int>(null)`, which pass a defaultValue today; a scratch consumer (C# 12 to 14) binds all 148 existing Parse/Parses call shapes as before. A `null` provider is the existing behaviour. Exact DateTime formats stay on InvariantCulture with any provider, as in `Parse`. The dictionary/lookup forms and the YANEnumerable conversions have no provider form.**
@@ -230,6 +232,8 @@ These change public behaviour or signatures. The recommendations describe the 9.
 
 ### Parse overload semantics disagree (floor vs default vs null; char)
 
+**Done in 9.0.0: 'fraction = failure' (option 3) for every integer target and overload.** `"3.7".Parse<int>()` is 0, `"3.7".Parse<int>(-1)` is -1, `"3.7".Parse<int?>()` is `null`; `"3.0"` gives 3. No rounding-mode overload was added (option 4) and there was no `[Obsolete]` note in a minor release; both can still be added. The `char` asymmetry is unchanged.
+
 *Area:* Parse / collections
 
 "3.5".Parse<int>() = 3 (floors), "3.5".Parse<int>(-77) = -77, "3.5".Parse<int?>() = null. 5.Parse<char>() = '5' (through text) but 5.Parse<char>('#') = '\u0005' (Convert.ToChar). This is preserved exactly from 8.3.3 and documented in YANUnmanaged.md 'Conversion Rules'.
@@ -244,6 +248,8 @@ Options:
 Recommendation: Keep and document in 8.x. In the next major, unify on 'fraction = failure' unless a rounding mode is passed explicitly (option 4 + 3), with an [Obsolete] note one minor release earlier.
 
 ### Should PropertyExpression invoke methods at all? (spec-listed)
+
+**Done in 9.0.0: option 2, properties only.** A name that matches no property throws `ArgumentException`.
 
 *Area:* YANObject / YANExpression
 
@@ -301,6 +307,8 @@ Recommendation: Mark WhenAny* [Obsolete] in a minor release and remove it in the
 
 ### Extract*Components keep an ignored 'sequence' parameter
 
+**Done in 9.0.0 (the owner's option 1):** the custom-bit overloads have no `sequence`, and the `[Obsolete]` strategy overloads are removed. Positional calls with a sequence and fewer than three bit counts rebind as described below; the CHANGELOG and the SnowflakelD page tell callers to search for them.
+
 *Area:* YANTask / YANProcess / YANText / Snowflake
 
 **Partly done in 8.4.0 (the recommendation, chosen by the owner): the three `BitAllocationStrategy` overloads. `ExtractIdComponents(long id, BitAllocationStrategy strategy, long timestampEpoch = TIMESTAMP_EPOCH)` and the `string` forms of `ExtractIdAlphabeticComponents` / `ExtractIdAlphanumericComponents` have no `sequence`; the old strategy overloads are `[Obsolete]` (warning) and their `sequence` is required, with `timestampEpoch` still optional through `[Optional, DefaultParameterValue]` so that `ExtractIdComponents(id, strategy, sequence: 0)` keeps compiling. A Roslyn bind probe (71 shapes, C# 12, 13 and 14, f344fc4 vs new DLLs) shows every strategy call without `sequence` on the new overloads without CS0121, every call with `sequence` (positional, named, `0`, `default`) on the old ones with CS0618, and the custom-bit calls unchanged; `(id, 0, epoch)` and `(id, default, epoch)`, which were CS0121, now bind to the strategy overload. Package validation against 8.3.3 accepts the optional-to-required change.**
@@ -339,6 +347,8 @@ Options:
 Recommendation: Document the CS0121 cases in YANMath.md now. In 9.0 move the generic collection overloads into an opt-in YANLib.Linq namespace, which keeps the names for users who want them and stops shadowing LINQ for everyone else.
 
 ### YANMath overflow semantics (Area A handed this over)
+
+**Done in 9.0.0: integer and `decimal` results throw `OverflowException` on overflow and `ArgumentOutOfRangeException` for a result that is not a real number; `double` / `float` keep NaN and infinity.** No checked or widening variants were added.
 
 *Area:* YANMath / YANRandom
 
@@ -384,6 +394,8 @@ Recommendation: Keep and document in 8.x. In 9.0, drop params on GenerateRandom 
 
 ### Full-range random calls never return MaxValue
 
+**Done in 9.0.0: a call without a `max` covers the whole range, `MaxValue` included.** Explicit bounds stay half-open.
+
 *Area:* YANMath / YANRandom
 
 Every range is [min, max) and a null max means MaxValue, so NextUlong(), NextInt(), NextLong(), GenerateRandom<int>() and the others never return the type's MaxValue (NextUlong() could before, because of its old bug). float, double and decimal defaults are MinValue/100..MaxValue/100.
@@ -413,6 +425,8 @@ Recommendation: Option 1 for 8.x (done). Then option 2 as a separate perf change
 
 ### NextString character source (seeded reproducibility)
 
+**Done in 9.0.0: option 2.** `NextString` uses the `Random` passed to it for every character, so a seeded instance is reproducible.
+
 *Area:* YANMath / YANRandom
 
 NextString(this Random random, object? size) draws its characters from Random.Shared (8.3.3: a new Random per character). The passed instance draws only the length when size is null. A seeded Random therefore never gave reproducible strings, so no existing seeded string output could break. This is now documented (12c194a). Taking the characters from the passed instance would make strings reproducible, but it has costs. (1) It changes how many draws NextString takes from the caller's instance, so every later value from that seeded instance shifts. (2) Sizes of 1000 or more go through GenerateRandomsImplement's AsParallel branch, and a non-thread-safe System.Random cannot be shared across PLINQ workers, so that branch would have to become sequential (or lock) for the passed instance. (3) It is a visible behaviour change of a public method.
@@ -424,6 +438,20 @@ Options:
 - Keep NextString as is and add a new opt-in member for seeded strings (for example a NextString overload or a separately named method that uses the passed instance), with no change to existing call sites.
 
 Recommendation: Option 1 for this release, since it is documented and non-breaking. If seeded strings are wanted, do option 2 in the next major version (or option 3 if a minor-version addition is preferred), with a behaviour-change note.
+
+### Snowflake ID layout: reserve the sign bit?
+
+*Area:* Snowflake
+
+An ID uses 41 timestamp bits and 23 bits for worker ID, datacenter ID and sequence, with no reserved sign bit, so from 2^40 ms after the epoch (November 2057 with the default epoch) IDs are negative and sort before older ones as signed numbers. The classic layout reserves the top bit and has 41 timestamp bits below it.
+
+Options:
+
+- Keep the layout (current; IDs from every version sort and decode the same way)
+- Reserve the sign bit and take one bit from the 23 (new IDs keep their order, but every bit allocation strategy changes and old and new IDs decode differently)
+- Reserve the sign bit and shorten the timestamp to 40 bits (about 34.8 years from the epoch)
+
+Recommendation: Keep the layout in 9.0.0 (not changed). Any other option changes the value of IDs that consumers already store, so it needs the owner's decision and a migration note. Not done in 9.0.0.
 
 ## Other open decisions (non-breaking, not chosen yet)
 
@@ -591,6 +619,8 @@ Options:
 Recommendation: Option 1 (implemented). It matches 8.3.3 for a patch release. Forwarding `new` properties of a different DateTime type are rare, while silent data loss in Copy is worse. Option 2 is the alternative if the double shift turns up in practice.
 
 ### Guard against never-ending object graphs in ChangeTimeZoneAllProperty (updates the recorded 'no depth guard' decision)
+
+**Done in 9.0.0: option 2.** `ChangeTimeZoneAllProperty` throws `InvalidOperationException` for a path deeper than 1,000,000 levels.
 
 *Area:* YANObject / YANExpression
 

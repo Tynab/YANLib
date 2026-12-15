@@ -1,5 +1,42 @@
 # Changelog
 
+## 9.0.0
+
+A major release with the breaking changes collected under *Planned for 9.0* in [ROADMAP.md](ROADMAP.md) and the fixes from a code review. Covered by tests (2458 tests, 0 failures) and by CI (build with warnings as errors, format check, the whole test suite and package validation against 8.4.0). Each wiki page that changed has a *Changes in 9.0.0* section with examples; this list is the summary.
+
+### Breaking changes
+
+- **Parse and the YANEnumerable conversions** (YANUnmanaged): text is parsed and formatted with the invariant culture instead of the current culture (`"1.5".Parse<double>()` is 1.5 on every machine; it was 15 under `vi-VN` or `de-DE`); use `ParseWith` / `ParsesWith` with a provider for localized text. Thousands separators are no longer accepted (`"1,000".Parse<int>()` is 0). A fraction is a failed parse for an integer target (`"3.7".Parse<int>()` and `2.7.Parse<int>()` return 0, the default value or `null`; `"3.0"` and `3.0` still give 3); 8.x floored or rounded it.
+- **YANMath**: for integer and `decimal` result types, overflow throws `OverflowException` (`100000.Pow(2)`, `int.MinValue.Abs()`, a `Sum` that does not fit) and a result that is not a real number throws `ArgumentOutOfRangeException` (`(-4).Sqrt()`, `0.Log()`, `0.Pow(-1)`); 8.x returned 0 or `null`. `Sqrt` and the logarithms are floored for integer results (`15.Sqrt()` is 3, was 4). `decimal` results keep their scale (`1.50m.Round(2)` is `1.50`). `double` and `float` results are unchanged (NaN and infinity).
+- **YANExpression**: `PropertyExpression` builds property access only; a name that matches no property throws `ArgumentException` (8.4 built a method call for a parameterless method such as `GetType`).
+- **YANObject**: `Copy()` throws `NotSupportedException` when the runtime type differs from `T` and has no public parameterless constructor, instead of returning a bare `new T()`; it copies the items of getter-only collection properties. `ChangeTimeZoneAllProperty` also walks the class-instance values of dictionaries and other collections, and throws `InvalidOperationException` for a path deeper than 1,000,000 levels.
+- **YANJson**: deserialization catches only `JsonException`; other exceptions, such as `NotSupportedException` for an unsupported type, propagate instead of becoming `null`.
+- **YANProcess**: `KillAllProcessesByName` / `KillAllProcessesByNames` no longer kill the whole process tree by default (pass `entireProcessTree: true`); a name with a directory matches the executable's full path, not only its file name; several failures are thrown together as an `AggregateException`.
+- **YANDateTime**: `GetWeekOfYear` returns the ISO 8601 week on every machine. `ChangeTimeZone` accepts time zone IDs (8.x read an ID as offset 0), sets `Kind` to `Utc` for a UTC destination and `Unspecified` otherwise, and throws `ArgumentOutOfRangeException` for a result outside the `DateTime` range instead of returning the input.
+- **YANText**: `Upper`, `Lower`, `Title`, `Capitalize`, `FormatName` and the character `EqualsIgnoreCase` use the invariant culture (under `tr-TR`, `"LINUX".Title()` is `"Linux"`, was `"Lınux"`).
+- **YANRandom**: a call without a `max` covers the whole range, `MaxValue` included; `GenerateRandoms` returns an array drawn once instead of a lazy sequence drawn again on each enumeration; `NextString` uses the `Random` passed to it, so a seeded instance is reproducible.
+- **Snowflake**: the `Extract*` overloads with custom bit counts no longer take the ignored `sequence` parameter, and the `[Obsolete]` strategy overloads with `sequence` are removed. A positional call such as `ExtractIdComponents(id, epoch, 0, 5, 5)` still compiles but now reads the 0 as `workerIdBits`; drop the sequence argument (see the SnowflakelD wiki page). A generator keeps the epoch of its first ID: a call with another `timestampEpoch` throws `ArgumentException`.
+
+### Fixes
+
+- **Single pass**: the collection methods of YANObject, YANText, YANJson, YANDateTime and the YANEnumerable conversions enumerate their input once; 8.x checked `Any()` first, so a one-shot sequence such as `BlockingCollection<T>.GetConsumingEnumerable()` lost its first item.
+- **Snowflake**: a step back of the system clock of up to 5 ms is waited out instead of throwing.
+- **YANRandom**: sampling without duplicates is a partial Fisher-Yates shuffle, O(n + size). The docs state that none of the methods is cryptographically secure.
+- `ToImmutableStack` keeps the order of a source that is itself an `ImmutableStack<T>`.
+
+### New API
+
+- **YANJson**: `TryDeserialize<T>(string?, out T?, JsonSerializerOptions?)` and `TryDeserializeFromBytes<T>(byte[]?, out T?, JsonSerializerOptions?)`.
+- **YANDateTime**: `ConvertTimeZone(DateTime, TimeZoneInfo, TimeZoneInfo)`.
+
+### Not changed
+
+- The Snowflake ID layout (41 timestamp bits and 23 bits for worker ID, datacenter ID and sequence, with no reserved sign bit) is kept, so IDs from 8.x and 9.0 sort and decode the same way. Reserving the sign bit would make new IDs smaller than existing ones; it is left in ROADMAP.md for the owner to decide.
+
+### Packaging and tooling
+
+- Package validation compares the API with 8.4.0, with suppressions for the removed Snowflake overloads.
+
 ## 8.5.0
 
 New, non-breaking API requested in the open GitHub issues, covered by tests (2391 tests, 0 failures) and by CI (build with warnings as errors, format check, the whole test suite and package validation against 8.4.0).
