@@ -11,6 +11,15 @@ namespace YANLib;
 /// This class contains methods for performing various mathematical operations on values,
 /// including basic arithmetic, trigonometric functions, logarithms, and more.
 /// All methods handle null values gracefully and support generic type parameters.
+/// <para>
+/// Since 9.0, when the result type is an integer type or <see cref="decimal"/> (or a nullable one), a result that does not fit throws
+/// <see cref="OverflowException"/>, and a result that is not a real number (the square root or logarithm of a negative number, the logarithm
+/// of zero, zero to a negative power, a <see cref="double.NaN"/> input) throws <see cref="ArgumentOutOfRangeException"/>; 8.x returned
+/// <c>default(T)</c> for both, so a failure looked like a valid 0. <see cref="float"/> and <see cref="double"/> results keep
+/// <see cref="double.NaN"/> and infinity. Sqrt and the logarithms are floored exactly for an integer result type (<c>15.Sqrt()</c> is 3,
+/// <c>6.Log2()</c> is 2; 8.x rounded them, giving 4 and 3), and <see cref="decimal"/> results keep the scale of <see cref="decimal"/>
+/// arithmetic (<c>1.50m.Round(2)</c> is 1.50; 8.x removed trailing zeros). Text elements are parsed with the invariant culture.
+/// </para>
 /// </remarks>
 public static partial class YANMath
 {
@@ -153,7 +162,7 @@ public static partial class YANMath
     /// <param name="input">The collection to calculate the sum of. If <c>null</c> or empty, returns <c>default(T)</c>.</param>
     /// <returns>The sum of all values in the collection, or <c>default(T)</c> if the collection is <c>null</c> or empty.</returns>
     /// <remarks>
-    /// When <typeparamref name="T"/> is an integer type or <see cref="decimal"/> (or a nullable one), the elements are added exactly; otherwise they are converted to <c>double</c> for the calculation, and the result is converted back to type <typeparamref name="T"/>. If the sum does not fit in <typeparamref name="T"/>, the result is <c>default(T)</c> (0, or <c>null</c> for a nullable type) instead of an <see cref="OverflowException"/>: the <c>int</c> sum of <c>Enumerable.Range(0, 100_000)</c> is 0.
+    /// When <typeparamref name="T"/> is an integer type or <see cref="decimal"/> (or a nullable one), the elements are added exactly; otherwise they are converted to <c>double</c> for the calculation, and the result is converted back to type <typeparamref name="T"/>. If the sum does not fit in an integer or <see cref="decimal"/> <typeparamref name="T"/>, an <see cref="OverflowException"/> is thrown, as by LINQ's <c>Sum</c> (since 9.0; 8.x returned <c>default(T)</c>): the <c>int</c> sum of <c>Enumerable.Range(0, 100_000)</c> throws.
     /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
@@ -167,7 +176,7 @@ public static partial class YANMath
     /// <returns>The sum of all values in the array, or <c>default(T)</c> if the array is <c>null</c> or empty.</returns>
     /// <remarks>
     /// This method provides a convenient way to calculate the sum of an array without having to explicitly cast it to <see cref="IEnumerable{T}"/>.
-    /// When <typeparamref name="T"/> is an integer type or <see cref="decimal"/> (or a nullable one), the elements are added exactly; otherwise they are converted to <c>double</c> for the calculation, and the result is converted back to type <typeparamref name="T"/>. If the sum does not fit in <typeparamref name="T"/>, the result is <c>default(T)</c> (0, or <c>null</c> for a nullable type) instead of an <see cref="OverflowException"/>: the <c>int</c> sum of <c>Enumerable.Range(0, 100_000)</c> is 0.
+    /// When <typeparamref name="T"/> is an integer type or <see cref="decimal"/> (or a nullable one), the elements are added exactly; otherwise they are converted to <c>double</c> for the calculation, and the result is converted back to type <typeparamref name="T"/>. If the sum does not fit in an integer or <see cref="decimal"/> <typeparamref name="T"/>, an <see cref="OverflowException"/> is thrown, as by LINQ's <c>Sum</c> (since 9.0; 8.x returned <c>default(T)</c>): the <c>int</c> sum of <c>Enumerable.Range(0, 100_000)</c> throws.
     /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
@@ -181,7 +190,7 @@ public static partial class YANMath
     /// <returns>The sum of all values in the collection, or <c>default(T)</c> if the collection is <c>null</c>.</returns>
     /// <remarks>
     /// This method first casts the non-generic collection to a generic collection of objects before calculating the sum.
-    /// When <typeparamref name="T"/> is an integer type or <see cref="decimal"/> (or a nullable one), the elements are converted to <see cref="decimal"/> (a whole <see cref="double"/> or <see cref="float"/> exactly, any other through its shortest round-trip text, so 1.005 stays 1.005) and added exactly; otherwise they are converted to <c>double</c> for the calculation. The result is converted to type <typeparamref name="T"/>. If the sum does not fit in <typeparamref name="T"/>, the result is <c>default(T)</c> (0, or <c>null</c> for a nullable type) instead of an <see cref="OverflowException"/>: the <c>int</c> sum of <c>Enumerable.Range(0, 100_000)</c> is 0.
+    /// When <typeparamref name="T"/> is an integer type or <see cref="decimal"/> (or a nullable one), the elements are converted to <see cref="decimal"/> (a whole <see cref="double"/> or <see cref="float"/> exactly, any other through its shortest round-trip text, so 1.005 stays 1.005) and added exactly; otherwise they are converted to <c>double</c> for the calculation. The result is converted to type <typeparamref name="T"/>. If the sum does not fit in an integer or <see cref="decimal"/> <typeparamref name="T"/>, an <see cref="OverflowException"/> is thrown, as by LINQ's <c>Sum</c> (since 9.0; 8.x returned <c>default(T)</c>): the <c>int</c> sum of <c>Enumerable.Range(0, 100_000)</c> throws.
     /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
@@ -268,7 +277,7 @@ public static partial class YANMath
     /// <returns>The result of raising <paramref name="input"/> to the <paramref name="power"/>, or <c>default(T)</c> if either <paramref name="input"/> or <paramref name="power"/> is <c>null</c>.</returns>
     /// <remarks>
     /// This method uses <see cref="Math.Pow(double, double)"/> to calculate the power.
-    /// When <typeparamref name="T"/> is an integer type or <see cref="decimal"/> (or a nullable one) and the power is a whole number, the power is computed by repeated multiplication (a negative power as 1/x^n), exactly for an integer type and to the 28-29 significant digits of <see cref="decimal"/> for <see cref="decimal"/>; otherwise both the input and power are converted to <c>double</c> for the calculation, and the result is converted back to type <typeparamref name="T"/>. A result that does not fit in <typeparamref name="T"/> is <c>default(T)</c> (0, or <c>null</c> for a nullable type): <c>100000.Pow(2)</c> is 0 for <c>int</c>.
+    /// When <typeparamref name="T"/> is an integer type or <see cref="decimal"/> (or a nullable one) and the power is a whole number, the power is computed by repeated multiplication (a negative power as 1/x^n), exactly for an integer type and to the 28-29 significant digits of <see cref="decimal"/> for <see cref="decimal"/>; otherwise both the input and power are converted to <c>double</c> for the calculation, and the result is converted back to type <typeparamref name="T"/>. A result that does not fit in an integer or <see cref="decimal"/> <typeparamref name="T"/> throws <see cref="OverflowException"/> (since 9.0; 8.x returned <c>default(T)</c>): <c>100000.Pow(2)</c> throws for <c>int</c>, and <c>0.Pow(-1)</c> throws <see cref="ArgumentOutOfRangeException"/>.
     /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
@@ -282,7 +291,7 @@ public static partial class YANMath
     /// <returns>The absolute value of <paramref name="input"/>, or <c>null</c> if <paramref name="input"/> is <c>null</c>.</returns>
     /// <remarks>
     /// This method uses <see cref="Math.Abs(decimal)"/> or <see cref="Math.Abs(double)"/> to calculate the absolute value.
-    /// When <typeparamref name="T"/> is an integer type or <see cref="decimal"/> (or a nullable one), the calculation is exact; otherwise the input is converted to <c>double</c> for the calculation, and the result is converted back to type <typeparamref name="T"/>. A result that does not fit in <typeparamref name="T"/> is <c>default(T)</c> (0, or <c>null</c> for a nullable type): <c>int.MinValue.Abs()</c> is 0.
+    /// When <typeparamref name="T"/> is an integer type or <see cref="decimal"/> (or a nullable one), the calculation is exact; otherwise the input is converted to <c>double</c> for the calculation, and the result is converted back to type <typeparamref name="T"/>. A result that does not fit in an integer or <see cref="decimal"/> <typeparamref name="T"/> throws <see cref="OverflowException"/> (since 9.0; 8.x returned <c>default(T)</c>): <c>int.MinValue.Abs()</c> throws.
     /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]

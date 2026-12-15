@@ -47,9 +47,12 @@ int resultWithDefault = invalidInput.Parse<int>(42); // Returns 42
 object enumInput = "Tuesday";
 DayOfWeek day = enumInput.Parse<DayOfWeek>(); // Returns DayOfWeek.Tuesday
 
-// Parse with a given culture (8.4.0); Parse uses the current culture
-object priceInput = "1.5";
-double price = priceInput.ParseWith<double>(CultureInfo.InvariantCulture); // Returns 1.5 under any current culture (Parse<double>() returns 15 under de-DE)
+// Parse uses the invariant culture (9.0.0); ParseWith takes another one
+object priceInput = "1,5";
+double price = priceInput.ParseWith<double>(new CultureInfo("de-DE")); // Returns 1.5 ("1.5".Parse<double>() is 1.5 under any current culture)
+
+// A fractional value is a failed parse for an integer type (9.0.0)
+int notAnInt = "2.99".Parse<int>(-1); // Returns -1 (8.x floored or rounded it)
 
 // Keys that parse to the same value: keep the first (8.4.0); Parses<int, string>() without onDuplicate throws ArgumentException
 var rawDictionary = new Dictionary<object, object?> { { "1", "a" }, { 1, "b" } };
@@ -145,6 +148,9 @@ double abs = (-5.0).Abs(); // Returns 5.0
 // Parity (8.5.0)
 bool even = 4.IsEven(); // Returns true
 bool odd = (-3).IsOdd(); // Returns true
+
+// Integer and decimal results that do not fit throw OverflowException (9.0.0; 8.x returned 0)
+// int.MinValue.Abs() and 100000.Pow(2) throw; use long for large results
 ```
 
 ### [YANDateTime](YANDateTime)
@@ -152,7 +158,7 @@ bool odd = (-3).IsOdd(); // Returns true
 A comprehensive utility library for DateTime operations, offering methods for week number calculations, month differences, time zone conversions, and collection processing.
 
 ```csharp
-// Get week number for a specific date
+// Get the ISO 8601 week number for a specific date (9.0.0: the same on every machine)
 var date = new DateTime(2023, 6, 15);
 int weekNumber = date.GetWeekOfYear(); // Returns 24
 
@@ -164,6 +170,7 @@ int monthDiff = YANDateTime.TotalMonth(date1, date2); // Returns 12
 // Change time zone for a DateTime
 var date = new DateTime(2023, 6, 15, 10, 0, 0);
 var convertedDate = date.ChangeTimeZone(0, 3); // UTC to UTC+3, returns 2023-6-15 13:00:00
+var vietnam = date.ChangeTimeZone("UTC", "Asia/Ho_Chi_Minh"); // Time zone IDs with daylight saving time (9.0.0)
 ```
 
 ### [YANRandom](YANRandom)
@@ -226,8 +233,8 @@ await foreach (var item in tasks.WhenAnyWithConditions(x => x > 5, taken: 1))
 A specialized utility library for managing system processes, focusing on process termination operations.
 
 ```csharp
-// Kill all instances of a process with a specific name (each with its whole process tree;
-// the calling process itself is never killed)
+// Kill all instances of a process with a specific name (only those processes, not their child
+// processes, since 9.0.0; the calling process itself is never killed)
 await "notepad".KillAllProcessesByName();
 
 // Kill multiple processes using a collection (null or blank names are skipped)
@@ -240,11 +247,11 @@ var processNames = new List<string?>
 
 await processNames.KillAllProcessesByNames();
 
-// Kill only the matching processes (their child processes keep running), and stop waiting for
+// Kill each matching process with its whole process tree, and stop waiting for
 // them to exit after 10 seconds: OperationCanceledException, the processes stay signalled
 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-await "notepad".KillAllProcessesByName(entireProcessTree: false, timeout.Token);
-await processNames.KillAllProcessesByNames(entireProcessTree: false, timeout.Token);
+await "notepad".KillAllProcessesByName(entireProcessTree: true, timeout.Token);
+await processNames.KillAllProcessesByNames(entireProcessTree: true, timeout.Token);
 ```
 
 ### [YANExpression](YANExpression)
@@ -271,7 +278,7 @@ All YANLib components share these common characteristics:
 - **Generic Type Support**: Flexible type parameters for input and output types
 - **Consistent API**: Similar method naming and behavior across components
 - **Performance Optimization**: Efficient implementations with caching where appropriate
-- **Ordered, Lazy Collections**: Collection methods that return `IEnumerable<T>` are lazily evaluated and keep the input order (except `YANObject.ChangeTimeZoneAllProperties`, which changes the objects in place and therefore runs eagerly); only the in-place `List<T>` overloads (`ChangeTimeZone`, `Title`, `Lower`, `Upper`, ...), which update the list by index, and the `YANRandom` generators work in parallel (1,000+ elements)
+- **Ordered, Lazy Collections**: Collection methods that return `IEnumerable<T>` are lazily evaluated and keep the input order (except `YANObject.ChangeTimeZoneAllProperties`, which changes the objects in place and therefore runs eagerly); only the in-place `List<T>` overloads (`ChangeTimeZone`, `Title`, `Lower`, `Upper`, ...), which update the list by index, work in parallel (1,000+ elements); since 9.0.0 the input is enumerated once and the `YANRandom` generators return an array drawn once
 - **Debugging Support**: The thin public facade is marked `DebuggerHidden` and `DebuggerStepThrough`, so the debugger steps from your code straight into the implementation (`YANLib.Implementation`), whose code you can step through
 
 
@@ -283,7 +290,8 @@ YANLib is built with several technical considerations in mind:
 - **Thread Safety**: All operations are thread-safe, with no shared mutable state
 - **Memory Efficiency**: Optimizes operations to minimize memory allocations
 - **Type Conversion**: Handles type conversion internally, minimizing the need for explicit casting
-- **Error Handling**: Provides graceful error handling with meaningful default values instead of exceptions
+- **Error Handling**: A failed parse returns a default value; since 9.0.0 a calculation whose result cannot be represented (an overflow, the square root of a negative integer, a date outside the `DateTime` range) throws instead of returning a value that looks valid
+- **Culture**: Parsing and casing use the invariant culture (since 9.0.0), so results are the same on every machine; `ParseWith` takes a culture for user input
 - **Caching**: Implements caching mechanisms for frequently used operations to improve performance
 
 

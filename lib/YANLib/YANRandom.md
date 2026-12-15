@@ -28,7 +28,8 @@ The library is organized into several functional categories:
 - **Random Value Collections**: Generate collections of random values of specified types
 - **Random Sampling**: Select random values from existing collections
 - **Duplicate Control**: Option to allow or prevent duplicates in generated collections
-- **Parallel Generation**: Collections of 1,000+ random values are generated in parallel (the values are random, so their order carries no meaning)
+- **Stable Results**: `GenerateRandoms` returns an array: every value is drawn once, so enumerating the result twice gives the same values (since 9.0.0; 8.x returned a lazy sequence that drew new values, in parallel for 1,000+ values, on every enumeration)
+- **Not for Secrets**: The values come from `System.Random` and are not cryptographically secure; use `System.Security.Cryptography.RandomNumberGenerator` for passwords, tokens and keys
 
 ### Type Flexibility
 
@@ -133,7 +134,7 @@ IEnumerable<double> randomDoubles = mixedTypes.GenerateRandoms<double>(size: 5);
 ### Advanced Usage Examples
 
 ```csharp
-// Generate a large collection of random values (uses parallel processing)
+// Generate a large collection of random values (an array, drawn once)
 IEnumerable<int> largeCollection = YANRandom.GenerateRandoms<int>(size: 10000); // 10,000 random ints
 
 // Generate random values with custom min/max for different types
@@ -155,13 +156,21 @@ float randomFloat = customObjects.GenerateRandom<float>(); // Random float from 
 ```
 
 
+## Changes in 9.0.0
+
+- `NextString` uses the `Random` you pass for every character, so a seeded instance gives the same string every time.
+- `GenerateRandoms` returns an array drawn once instead of a lazy sequence that drew new values (in parallel for 1,000+ values) on each enumeration; `.Count()` followed by a loop now sees the same values.
+- A call without a `max` covers the whole range of the integer types, `DateTime` and `char`, `MaxValue` included.
+- Sampling without duplicates is a partial Fisher-Yates shuffle, O(n + size).
+- The docs state that none of these methods is cryptographically secure.
+
 ## Performance Considerations
 
-- **Parallel Generation**: For collections with more than 1000 elements, the random generators use parallel processing for better performance; other YANLib collection methods preserve the input order
+- **Sampling**: `GenerateRandoms(size, allowDuplicates: false)` runs a partial Fisher-Yates shuffle on one copy of the input, so it costs O(n + size) (8.x removed each picked element from a list, O(n × size))
 - **Type Conversion**: The library handles type conversion internally, minimizing the need for explicit casting
 - **Null Handling**: All methods handle null inputs gracefully, returning appropriate default values rather than throwing exceptions
 - **Range Validation**: Methods validate min/max ranges and return default values for invalid ranges (min greater than max); min equal to max returns min
-- **Half-Open Ranges**: Every range is [min, max): max is never returned, also not through floating-point rounding, so a call without bounds never returns the type's MaxValue
+- **Half-Open Ranges**: Every range is [min, max): max is never returned, also not through floating-point rounding. Without a `max` (a `null` bound), the integer types, `DateTime` and `char` cover their whole range including `MaxValue` (since 9.0.0; 8.x never returned `MaxValue`, so `GenerateRandom<byte>()` was never 255)
 - **Debugging Support**: The thin public facade is marked `DebuggerHidden` and `DebuggerStepThrough`, so the debugger steps from your code straight into the implementation (`YANLib.Implementation`), whose code you can step through
 
 
@@ -204,8 +213,7 @@ The library provides comprehensive coverage of random value generation:
 - **Type-Specific Generation**: Uses specialized methods for each primitive type to ensure proper range and distribution
 - **DateTime Generation**: Generates a whole number of ticks in [min, max), keeping sub-second precision and the Kind of min
 - **String Generation**: Implements character-based random string generation with configurable length
-- **Collection Sampling**: Picks uniformly random indexes (without duplicates, it removes each picked element from a copy of the collection)
+- **Collection Sampling**: Picks uniformly random indexes (without duplicates, a partial Fisher-Yates shuffle of a copy of the collection)
 - **Duplicate Control**: Implements tracking mechanism to prevent duplicates when requested
-- **Thread Safety**: The static `GenerateRandom`/`GenerateRandoms` methods use `Random.Shared`, which is thread-safe; the `Next...` extension methods use the `Random` instance you pass, which, like any `System.Random`, must not be shared between threads without locking. The exception is `NextString`: its characters come from `Random.Shared`, and the instance you pass only draws the length when `size` is `null` (it is not used when you give a `size`), so a seeded `Random` gives reproducible `NextChar` values but not reproducible `NextString` values
-- **Parallel Processing**: Implements parallel processing for generating large collections of random values
+- **Thread Safety**: The static `GenerateRandom`/`GenerateRandoms` methods use `Random.Shared`, which is thread-safe; the `Next...` extension methods use the `Random` instance you pass, which, like any `System.Random`, must not be shared between threads without locking. `NextString` draws its length (when `size` is `null`) and every character from the instance you pass, so a seeded `Random` gives reproducible strings (since 9.0.0; 8.x drew the characters from `Random.Shared`)
 - **Generic Implementation**: Uses generic type parameters with constraints to support various types

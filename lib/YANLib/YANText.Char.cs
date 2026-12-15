@@ -174,6 +174,11 @@ public static partial class YANText
     /// <param name="input1">The first character to compare.</param>
     /// <param name="input2">The second character to compare.</param>
     /// <returns><c>true</c> if the characters are equal, ignoring case; otherwise, <c>false</c>.</returns>
+    /// <remarks>
+    /// Compares the invariant upper-case forms, as <see cref="string.Equals(string, string, StringComparison)"/> with
+    /// <see cref="StringComparison.OrdinalIgnoreCase"/> does for each character, so the character and string forms agree. Before 9.0 the
+    /// lower-case forms were compared, so <c>'\u212A'</c> (KELVIN SIGN) equalled <c>'k'</c>.
+    /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
     public static bool EqualsIgnoreCase(this char input1, char input2) => input1.EqualsIgnoreCaseImplement(input2);
@@ -197,6 +202,7 @@ public static partial class YANText
     /// </summary>
     /// <param name="input">The character to convert.</param>
     /// <returns>The lowercase equivalent of the character.</returns>
+    /// <remarks>Uses the invariant culture since 9.0, so the result no longer depends on the current culture (under tr-TR, <c>'I'</c> was <c>'ı'</c>); the same as <see cref="LowerInvariant(char)"/>.</remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
     public static char Lower(this char input) => input.LowerImplement();
@@ -237,6 +243,7 @@ public static partial class YANText
     /// </summary>
     /// <param name="input">The character to convert.</param>
     /// <returns>The uppercase equivalent of the character.</returns>
+    /// <remarks>Uses the invariant culture since 9.0, so the result no longer depends on the current culture (under tr-TR, <c>'I'</c> was <c>'ı'</c>); the same as <see cref="UpperInvariant(char)"/>.</remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
     public static char Upper(this char input) => input.UpperImplement();

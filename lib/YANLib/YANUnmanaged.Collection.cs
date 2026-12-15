@@ -84,7 +84,7 @@ public static partial class YANUnmanaged
     /// <param name="input">The collection of objects to parse. If <c>null</c> or empty, returns <c>null</c>.</param>
     /// <param name="provider">
     /// The culture-specific format information for every element (see <see cref="ParseWith{T}(object, IFormatProvider, object, IEnumerable{string})"/>).
-    /// If <c>null</c>, the current culture of the enumerating thread is read for each element, exactly as by
+    /// If <c>null</c>, the invariant culture is used for each element, exactly as by
     /// <see cref="Parses{T}(IEnumerable{object}, object, IEnumerable{string})"/>.
     /// </param>
     /// <param name="defaultValue">The default value to use for elements that cannot be parsed. If <c>null</c>, uses the default value of <typeparamref name="T"/>.</param>
@@ -106,7 +106,7 @@ public static partial class YANUnmanaged
     /// <param name="input">The collection of objects to parse. If <c>null</c> or empty, returns <c>null</c>.</param>
     /// <param name="provider">
     /// The culture-specific format information for every element (see <see cref="ParseWith{T}(object, IFormatProvider, object, IEnumerable{string})"/>).
-    /// If <c>null</c>, the current culture of the enumerating thread is read for each element, exactly as by
+    /// If <c>null</c>, the invariant culture is used for each element, exactly as by
     /// <see cref="Parses{T}(IEnumerable{object}, object, string[])"/>.
     /// </param>
     /// <param name="defaultValue">The default value to use for elements that cannot be parsed. If <c>null</c>, uses the default value of <typeparamref name="T"/>.</param>
@@ -129,7 +129,7 @@ public static partial class YANUnmanaged
     /// <param name="input">The non-generic collection of objects to parse. If <c>null</c> or empty, returns <c>null</c>.</param>
     /// <param name="provider">
     /// The culture-specific format information for every element (see <see cref="ParseWith{T}(object, IFormatProvider, object, IEnumerable{string})"/>).
-    /// If <c>null</c>, the current culture of the enumerating thread is read for each element, exactly as by
+    /// If <c>null</c>, the invariant culture is used for each element, exactly as by
     /// <see cref="Parses{T}(System.Collections.IEnumerable, object, IEnumerable{string})"/>.
     /// </param>
     /// <param name="defaultValue">The default value to use for elements that cannot be parsed. If <c>null</c>, uses the default value of <typeparamref name="T"/>.</param>
@@ -151,7 +151,7 @@ public static partial class YANUnmanaged
     /// <param name="input">The non-generic collection of objects to parse. If <c>null</c> or empty, returns <c>null</c>.</param>
     /// <param name="provider">
     /// The culture-specific format information for every element (see <see cref="ParseWith{T}(object, IFormatProvider, object, IEnumerable{string})"/>).
-    /// If <c>null</c>, the current culture of the enumerating thread is read for each element, exactly as by
+    /// If <c>null</c>, the invariant culture is used for each element, exactly as by
     /// <see cref="Parses{T}(System.Collections.IEnumerable, object, string[])"/>.
     /// </param>
     /// <param name="defaultValue">The default value to use for elements that cannot be parsed. If <c>null</c>, uses the default value of <typeparamref name="T"/>.</param>
@@ -179,8 +179,7 @@ public static partial class YANUnmanaged
     /// Keys that cannot be parsed will use the default value of <typeparamref name="TKey"/>.
     /// Values that cannot be parsed will be the default value of <typeparamref name="TValue"/> in the resulting dictionary: <c>null</c> for a
     /// reference type or a nullable value type, otherwise <c>default(TValue)</c> (for example <c>0</c> for <see cref="int"/>).
-    /// If two keys parse to the same value (<c>"1"</c> and <c>1</c>, or <c>"3.2"</c> and <c>"3.7"</c>, which are both floored to 3 for <see cref="int"/>
-    /// under a culture whose decimal separator is <c>.</c>), an <see cref="ArgumentException"/> is thrown;
+    /// If two keys parse to the same value (<c>"1"</c> and <c>1</c>, or <c>"3"</c> and <c>"3.0"</c>), an <see cref="ArgumentException"/> is thrown;
     /// <see cref="Parses{TKey, TValue}(IDictionary{object, object}, Func{TValue, TValue, TValue})"/> lets the caller choose the value instead.
     /// </remarks>
     /// <exception cref="ArgumentException">Thrown when two keys of <paramref name="input"/> parse to the same <typeparamref name="TKey"/> value.</exception>

@@ -18,7 +18,7 @@ public static partial class YANText
     /// <param name="input">The string to convert. If <c>null</c> or whitespace, returns the input string.</param>
     /// <returns>A new string in title case.</returns>
     /// <remarks>
-    /// This method first converts the string to lowercase, then applies title casing rules according to the current culture.
+    /// This method first converts the string to lowercase, then applies the title casing rules of the invariant culture (since 9.0; before, the current culture, so under tr-TR <c>"LINUX"</c> gave <c>"Lınux"</c>).
     /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
@@ -29,6 +29,7 @@ public static partial class YANText
     /// </summary>
     /// <param name="input">The string to capitalize. If <c>null</c> or whitespace, returns the input string.</param>
     /// <returns>A new string with the first letter capitalized and the rest in lowercase.</returns>
+    /// <remarks>Uses the invariant culture since 9.0 (before, the current culture, so under tr-TR <c>"IRIS"</c> gave <c>"Irıs"</c>).</remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
     public static string? Capitalize(this string? input) => input.CapitalizeImplement();
@@ -50,7 +51,7 @@ public static partial class YANText
     /// <remarks>
     /// Punctuation and white-space characters (including tabs) separate words; the words are joined with a single space, without a leading or trailing space.
     /// Decimal digits are removed without separating words (<c>"john123doe"</c> gives <c>"Johndoe"</c>). The first character kept in each word is converted to upper case and
-    /// the other characters to lower case, using the current culture. Every other character (a symbol, a number that is not a decimal digit such as <c>"½"</c>, or a
+    /// the other characters to lower case, using the invariant culture (since 9.0; before, the current culture). Every other character (a symbol, a number that is not a decimal digit such as <c>"½"</c>, or a
     /// control or format character) is kept as part of a word, so a word that starts with one keeps its letters in lower case (<c>"$john"</c> gives <c>"$john"</c>).
     /// The result is empty when every character of the input is punctuation, white space or a decimal digit and the input is not only white space (for example
     /// <c>"..."</c> or <c>" . "</c>); an input that is <c>null</c>, empty or only white space is returned unchanged.

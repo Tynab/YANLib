@@ -15,7 +15,7 @@ The library is organized into several functional categories:
 - **Object Serialization**: Convert objects to JSON strings or byte arrays
 - **Object Deserialization**: Convert JSON strings or byte arrays to strongly-typed objects
 - **Default Formatting**: Automatic camel case property naming for serialization
-- **Error Handling**: Graceful handling of serialization/deserialization errors
+- **Error Handling**: Malformed JSON, or JSON that does not match the target type, deserializes to `null`/`default`; `TryDeserialize` and `TryDeserializeFromBytes` (since 9.0.0) tell that apart from the valid JSON text `null`
 
 ### Collection Operations
 
@@ -76,6 +76,13 @@ Person? byteDeserializedPerson = personJsonBytes.DeserializeFromBytes<Person>();
 // Graceful error handling
 string invalidJson = "{invalid json}";
 Person? nullResult = invalidJson.Deserialize<Person>(); // Returns null instead of throwing
+
+// Tell malformed JSON from the JSON text null (since 9.0.0)
+bool ok = invalidJson.TryDeserialize<Person>(out var person); // false, person is null
+bool okNull = "null".TryDeserialize<Person>(out var none); // true, none is null
+
+// Only JSON errors are turned into null: a type that System.Text.Json cannot deserialize
+// (NotSupportedException) and other exceptions propagate (since 9.0.0; 8.x swallowed every exception)
 ```
 
 ### Collection Operations
@@ -211,7 +218,7 @@ var processedData = people
 - **Byte Array Operations**: Using `SerializeToBytes` and `DeserializeFromBytes` is more efficient when working with APIs that accept byte arrays
 - **Collection Processing**: Collection methods are lazily evaluated on the enumerating thread and preserve input order; an exception thrown for one element surfaces directly (not wrapped in an `AggregateException`)
 - **Default Options Caching**: The library caches commonly used serialization options to avoid recreating them for each operation
-- **Error Handling**: Deserialization methods catch exceptions internally and return null/default instead of throwing, which can improve application resilience
+- **Error Handling**: Deserialization methods catch only `JsonException` (malformed JSON, or JSON that does not match the type) and return null/default for it; every other exception, such as `NotSupportedException` for an unsupported type, propagates, so a configuration bug is not hidden as a `null` result
 - **Memory Efficiency**: The implementation is designed to minimize unnecessary memory allocations
 
 
@@ -232,14 +239,20 @@ The library provides comprehensive coverage of JSON serialization operations:
 | Category | Functions |
 |----------|-----------|
 | **Object Serialization** | Serialize, SerializeToBytes |
-| **Object Deserialization** | Deserialize<T>, DeserializeFromBytes<T> |
+| **Object Deserialization** | Deserialize<T>, DeserializeFromBytes<T>, TryDeserialize<T>, TryDeserializeFromBytes<T> |
 | **Collection Serialization** | Serializes, SerializesToBytes |
 | **Collection Deserialization** | Deserializes<T>, DeserializesFromBytes<T> |
 | **Options Customization** | All methods support custom JsonSerializerOptions |
 | **Non-Generic Collection Support** | Extension methods for IEnumerable |
 | **Params Array Support** | Static methods with params object[] parameters |
-| **Error Handling** | All deserialization methods handle exceptions gracefully |
+| **Error Handling** | Deserialization turns `JsonException` into null/default; other exceptions propagate |
 
+
+## Changes in 9.0.0
+
+- Deserialization catches only `JsonException`; `NotSupportedException` and other exceptions propagate instead of becoming `null`.
+- New `TryDeserialize<T>(string?, out T?, JsonSerializerOptions?)` and `TryDeserializeFromBytes<T>(byte[]?, out T?, JsonSerializerOptions?)` return `false` for malformed JSON and `true` for valid JSON, including the text `null`.
+- The collection methods enumerate their input once (8.x enumerated it twice: once to check that it was not empty).
 
 ## Technical Details
 
@@ -248,7 +261,7 @@ The library provides comprehensive coverage of JSON serialization operations:
 - **Default Deserialization Options**: Uses case-insensitive property matching for more flexible deserialization
 - **UTF-8 Encoding**: Implements direct byte array serialization/deserialization for better performance
 - **Options Caching**: Caches commonly used serialization/deserialization options to avoid recreation
-- **Exception Handling**: Implements try-catch patterns to prevent exceptions from propagating to calling code
+- **Exception Handling**: Catches `JsonException` only (since 9.0.0; 8.x caught every exception)
 - **Sequential Collections**: Serializes/deserializes collections lazily and in input order (8.3.3 used unordered PLINQ for 1,000+ elements)
 - **Memory Efficiency**: Minimizes memory allocations during serialization/deserialization operations
 - **Extension Method Pattern**: Implements all functionality as extension methods for better integration with existing code

@@ -16,14 +16,15 @@ The library is organized into several functional categories:
 - **Multiple Process Management**: Kill all processes with names matching any in a collection
 - **Asynchronous Operations**: All operations are asynchronous, returning Tasks
 - **Process Cleanup**: Automatically disposes of process resources after termination
-- **Process Trees**: By default each matching process is killed together with all of its descendant processes; pass `entireProcessTree: false` to kill only the matching processes
+- **Process Trees**: Since 9.0.0 only the matching processes are killed by default (their descendants keep running); pass `entireProcessTree: true` to kill each one together with all of its descendant processes (the 8.x default)
+- **Paths**: A name with a directory (`@"C:\Tools\app.exe"`, `"./bin/app"`) kills only the processes started from that file, compared by main module path (since 9.0.0; 8.x used only the file name, so every `app` was killed)
 - **Self Protection**: The calling process is never killed, even when it has the specified name
 - **Cancellation and Timeouts**: Overloads take a `CancellationToken` that limits the wait for the processes to exit; for a timeout, pass the token of a `new CancellationTokenSource(TimeSpan)`
 
 ### Error Handling
 
 - **Null Safety**: Graceful handling of null or empty process names
-- **Exception Safety**: If a process cannot be killed, the others are still killed and every handle is disposed; then the first exception is rethrown
+- **Exception Safety**: If a process cannot be killed, the others are still killed and every handle is disposed; then a single failure is rethrown with its original type, and several failures are thrown together as an `AggregateException` (since 9.0.0; 8.x rethrew only the first)
 - **Cancellation**: A token that is already canceled when the method is called throws `OperationCanceledException`, and nothing is killed. A token canceled after the call has started only stops the wait: the matching processes have been signalled (they stay signalled), and `OperationCanceledException` is thrown only if a signalled process has not exited when the wait for it sees the cancellation (for example, nothing is thrown when no process matched). A failure to kill a process takes precedence and is thrown instead
 - **Whitespace Handling**: Null, empty and whitespace names are skipped without affecting the other names
 - **Empty Names**: A path without a file name (for example a directory path) or a bare extension such as `".exe"` matches no process
@@ -47,18 +48,19 @@ await "notepad".KillAllProcessesByName();
 // Process name is case-insensitive and doesn't need the .exe extension
 await "chrome".KillAllProcessesByName();
 
-// Kill a process using a full path (only the file name is used): "firefox.exe" is looked up first,
-// and since no process has that name, the processes named "firefox" are killed
+// Kill only the processes started from a given file: "firefox.exe" is looked up first and, since no process has
+// that name, the processes named "firefox" are taken, but only those whose main module path is this file are killed
+// (a process whose path cannot be read, for example one of another user, is skipped)
 await @"C:\Program Files\Mozilla Firefox\firefox.exe".KillAllProcessesByName();
 
 // A process whose name contains a dot can be targeted by its full name
 await "my.app".KillAllProcessesByName();
 
-// The calling process itself is never killed. If a matching process is an ancestor of the calling process
-// (for example the shell that started it), .NET refuses to kill its process tree: that process keeps running,
-// the other matching processes are still killed, and the InvalidOperationException is rethrown at the end
-// (unless another process failed first: only the first failure is rethrown).
-// With entireProcessTree: false (see below) there is no refusal: that ancestor is killed on its own.
+// The calling process itself is never killed. With entireProcessTree: true (see below), if a matching process
+// is an ancestor of the calling process (for example the shell that started it), .NET refuses to kill its
+// process tree: that process keeps running, the other matching processes are still killed, and the
+// InvalidOperationException is thrown at the end (in an AggregateException if other processes failed too).
+// By default there is no refusal: that ancestor is killed on its own.
 
 // Null-safe operation (no action taken)
 string? nullProcessName = null;
@@ -108,11 +110,11 @@ await emptyList.KillAllProcessesByNames();
 ### Choosing Whether to Kill Process Trees
 
 ```csharp
-// Default: each matching process is killed with its whole process tree (all descendants, whatever their names)
+// Default (since 9.0.0): only the matching processes are killed; their child processes keep running
 await "launcher".KillAllProcessesByName();
 
-// Kill only the matching processes: their child processes keep running
-await "launcher".KillAllProcessesByName(entireProcessTree: false);
+// Kill each matching process with its whole process tree (all descendants, whatever their names; the 8.x default)
+await "launcher".KillAllProcessesByName(entireProcessTree: true);
 
 // The same choice for several names (any collection type; the params overload has no options)
 var names = new List<string?> { "launcher", "updater" };
@@ -200,7 +202,7 @@ await "notepad".KillAllProcessesByName();
 Console.WriteLine("Notepad terminated successfully");
 
 // A process that cannot be killed (for example access denied) does not stop the others:
-// all of them are tried and disposed, then the first exception is rethrown
+// all of them are tried and disposed, then the failure is rethrown (an AggregateException for several)
 try
 {
     await YANProcess.KillAllProcessesByNames("ProtectedService", "notepad");
@@ -249,7 +251,8 @@ private async Task SaveApplicationState()
 // The following code shows what happens internally
 
 // Manual implementation (for illustration only - YANProcess does this automatically)
-public async Task ManualProcessKill(string processNameOrPath, bool entireProcessTree = true, CancellationToken cancellationToken = default)
+// (the main module path check for a name with a directory and the AggregateException for several failures are left out)
+public async Task ManualProcessKill(string processNameOrPath, bool entireProcessTree = false, CancellationToken cancellationToken = default)
 {
     // A token that is already canceled kills nothing. This is the only check before the kills:
     // a token canceled after it only stops the waiting below
@@ -328,6 +331,12 @@ public async Task ManualProcessKill(string processNameOrPath, bool entireProcess
 }
 ```
 
+
+## Changes in 9.0.0
+
+- **Process trees are no longer killed by default**: `KillAllProcessesByName(name)`, `KillAllProcessesByNames(...)` and the cancellation overloads kill only the matching processes. 8.x killed each one with all of its descendants, which could take down unrelated child processes (an editor's language servers, a shell's jobs). Pass `entireProcessTree: true` for the 8.x behaviour.
+- **Paths match the executable**: a name with a directory kills only the processes whose main module path is that file (made absolute; compared case-insensitively on Windows); 8.x took only the file name, so `"/opt/a/app"` also killed `/opt/b/app`.
+- **Every failure is reported**: several processes that cannot be killed are thrown together as an `AggregateException`; one failure is still rethrown with its own type.
 
 ## Performance Considerations
 

@@ -248,6 +248,12 @@ string tidyName = " john ,\tDOE. ".FormatName(); // Returns "John Doe"
 | `Xin chào thế giới` | xinChàoThếGiới | XinChàoThếGiới | xin_chào_thế_giới | XIN_CHÀO_THẾ_GIỚI | xin-chào-thế-giới | XIN-CHÀO-THẾ-GIỚI |
 
 
+## Changes in 9.0.0
+
+- `Upper`, `Lower`, `Title`, `Capitalize` and `FormatName` (and their collection forms) use the invariant culture instead of the current culture: under `tr-TR`, `"LINUX".Title()` is `"Linux"` (was `"Lınux"`) and `"IRIS".Capitalize()` is `"Iris"` (was `"Irıs"`). Use `string.ToUpper(CultureInfo)` for culture-aware casing of user-facing text.
+- `EqualsIgnoreCase` and `NotEqualsIgnoreCase` for characters compare the invariant upper-case forms, so they agree with the string forms: `'\u212A'` (KELVIN SIGN) no longer equals `'k'`.
+- The collection checks (`AllNullEmpty`, `AnyNullWhiteSpace`, ...) and conversions enumerate their input once; 8.x enumerated it twice, so a one-shot sequence lost its first item.
+
 ## Performance Considerations
 
 - The library uses optimized implementations for different text operations
@@ -292,7 +298,7 @@ The library provides comprehensive coverage of text manipulation operations:
 
 - **String Manipulation**: Implements efficient string manipulation using `StringBuilder` where appropriate
 - **Character Classification**: Uses `char` methods like `char.IsLetter()`, `char.IsDigit()` for character classification
-- **Case Conversion**: Uses `ToUpper()` and `ToLower()` with culture considerations for case conversion; the word case methods use the invariant culture (`Rune.ToUpperInvariant` / `Rune.ToLowerInvariant`)
+- **Case Conversion**: Every casing method (`Upper`, `Lower`, `Title`, `Capitalize`, `FormatName` and the word case methods) uses the invariant culture, so the result does not depend on the current culture (since 9.0.0; under `tr-TR`, 8.x turned `"LINUX".Title()` into `"Lınux"`). `EqualsIgnoreCase` for characters compares the invariant upper-case forms, as `StringComparison.OrdinalIgnoreCase` does for strings
 - **Whitespace Handling**: Implements specialized methods for cleaning and normalizing whitespace
 - **String Formatting**: Uses regex and string replacement for complex text formatting operations
 - **Collection Processing**: Implements specialized methods for processing collections of strings or characters

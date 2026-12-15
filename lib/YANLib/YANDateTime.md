@@ -12,7 +12,7 @@ The library is organized into several functional categories:
 
 ### Date Calculations
 
-- **Week Number**: Calculate the week number of the year for a date
+- **Week Number**: Calculate the ISO 8601 week number of the year for a date (since 9.0.0; the same on every machine)
 - **Month Difference**: Calculate the total number of months between two dates
 - **Time Zone Conversion**: Change the time zone of DateTime objects
 
@@ -45,11 +45,11 @@ int weekForNull = nullDate.GetWeekOfYear(); // Returns 0
 
 // Convert objects to DateTime and get week number
 object dateObject = new DateTime(2023, 12, 31);
-int weekForObject = dateObject.GetWeekOfYear<int>(); // Returns 53
+int weekForObject = dateObject.GetWeekOfYear<int>(); // Returns 52 (ISO 8601: 2023-12-31 is a Sunday)
 
 // Convert string to DateTime and get week number
 string dateString = "2023-01-01";
-int weekForString = dateString.GetWeekOfYear<int>(); // Returns 1
+int weekForString = dateString.GetWeekOfYear<int>(); // Returns 52 (week 52 of 2022)
 
 // Get week number with custom return type
 double weekAsDouble = date.GetWeekOfYear<double>(); // Returns 24.0
@@ -100,9 +100,17 @@ var stringTimeZone = date.ChangeTimeZone("0", "3"); // Returns 2023-6-15 13:00:0
 // Using decimal time zones for half-hour offsets
 var halfHourOffset = date.ChangeTimeZone(0, 3.5m); // Returns 2023-6-15 13:30:00
 
-// Handle edge cases near min/max DateTime
+// Time zone IDs apply daylight saving time (since 9.0.0)
+var paris = new DateTime(2024, 7, 1, 12, 0, 0).ChangeTimeZone("UTC", "Europe/Paris"); // 2024-7-1 14:00:00, Kind Unspecified
+var vietnam = DateTime.UtcNow.ChangeTimeZone("UTC", "Asia/Ho_Chi_Minh"); // UTC+7
+var typed = date.ConvertTimeZone(TimeZoneInfo.Utc, TimeZoneInfo.FindSystemTimeZoneById("Asia/Tokyo")); // compile-time checked zones
+
+// The result's Kind is Utc only when the destination is UTC
+var kind = DateTime.UtcNow.ChangeTimeZone(0, 7).Kind; // Unspecified (8.x kept Utc, so the value was later converted again)
+
+// A result outside the DateTime range throws (8.x returned the input unchanged)
 var nearMin = DateTime.MinValue.AddHours(2);
-var safeNearMin = nearMin.ChangeTimeZone(0, -3); // Returns original date to avoid overflow
+// nearMin.ChangeTimeZone(0, -3) throws ArgumentOutOfRangeException
 
 // Convert object to DateTime and change time zone
 object dateObject = new DateTime(2023, 6, 15, 10, 0, 0);
@@ -120,7 +128,7 @@ var dates = new DateTime?[]
     new DateTime(2023, 12, 31)
 };
 
-var weekNumbers = dates.GetWeekOfYears<int>()?.ToArray(); // Returns [1, 24, 53]
+var weekNumbers = dates.GetWeekOfYears<int>()?.ToArray(); // Returns [52, 24, 52]
 
 // Handle null values in collections
 var datesWithNull = new DateTime?[]
@@ -130,7 +138,7 @@ var datesWithNull = new DateTime?[]
     new DateTime(2023, 12, 31)
 };
 
-var weeksWithNull = datesWithNull.GetWeekOfYears<int>()?.ToArray(); // Returns [1, 0, 53]
+var weeksWithNull = datesWithNull.GetWeekOfYears<int>()?.ToArray(); // Returns [52, 0, 52]
 
 // Change time zone for a list of dates (modifies the list in-place)
 var dateList = new List<DateTime>
@@ -160,11 +168,11 @@ var objectDates = new object?[]
     1672444800000 // Unix timestamp
 };
 
-var objectWeeks = objectDates.GetWeekOfYears<int>()?.ToArray(); // Returns [1, 24, ...]
+var objectWeeks = objectDates.GetWeekOfYears<int>()?.ToArray(); // Returns [52, 24, 0] (a number is not a date)
 
 // Process non-generic collections
 ArrayList dateList = [new DateTime(2023, 1, 1), new DateTime(2023, 6, 15)];
-var weeksFromArrayList = dateList.GetWeekOfYears<int>()?.ToArray(); // Returns [1, 24]
+var weeksFromArrayList = dateList.GetWeekOfYears<int>()?.ToArray(); // Returns [52, 24]
 ```
 
 ### Advanced Usage Examples
@@ -178,8 +186,8 @@ var weekNumbers = YANDateTime.GetWeekOfYears<int>(
 )?.ToArray(); // Returns [1, 24, 53]
 
 // Convert week numbers to different types
-var weekStrings = dates.GetWeekOfYears<string>()?.ToArray(); // Returns ["1", "24", "53"]
-var weekDoubles = dates.GetWeekOfYears<double>()?.ToArray(); // Returns [1.0, 24.0, 53.0]
+var weekStrings = dates.GetWeekOfYears<string>()?.ToArray(); // Returns ["52", "24", "52"]
+var weekDoubles = dates.GetWeekOfYears<double>()?.ToArray(); // Returns [52.0, 24.0, 52.0]
 
 // Change time zone for a collection of objects
 var mixedObjects = new List<object?>
@@ -205,16 +213,24 @@ var mixedValidInvalid = new object?[]
     null
 };
 
-var safeResults = mixedValidInvalid.GetWeekOfYears<int?>()?.ToArray(); // Returns [1, null, null]
+var safeResults = mixedValidInvalid.GetWeekOfYears<int?>()?.ToArray(); // Returns [52, null, null]
 ```
 
+
+## Changes in 9.0.0
+
+- `GetWeekOfYear` returns the ISO 8601 week, the same on every machine; 8.x used the current culture (on en-US, `2023-01-01` was week 1 and `2023-12-31` week 53; ISO gives 52 for both).
+- `ChangeTimeZone` accepts time zone IDs and `TimeZoneInfo` objects and applies daylight saving time; 8.x read an ID as offset 0. The new `ConvertTimeZone(DateTime, TimeZoneInfo, TimeZoneInfo)` takes the zones with compile-time checking.
+- The result's `Kind` is `Utc` when the destination is UTC and `Unspecified` otherwise; 8.x kept the input's `Kind`, so `DateTime.UtcNow.ChangeTimeZone(0, 7)` was a UTC+7 clock time marked as UTC.
+- A result outside the `DateTime` range throws `ArgumentOutOfRangeException`; 8.x returned the input unchanged, which looked like a successful conversion.
+- The collection methods enumerate their input once (8.x enumerated it twice: once to check that it was not empty).
 
 ## Performance Considerations
 
 - **Collection Processing**: Methods that return `IEnumerable<T>` are lazily evaluated on the enumerating thread and preserve input order; only the in-place `ChangeTimeZone(List<...>)` overloads use `Parallel.For` for lists with 1,000+ elements
 - **Type Conversion**: The library handles type conversion internally, minimizing the need for explicit casting
 - **Null Handling**: All methods handle null inputs gracefully, returning appropriate default values rather than throwing exceptions
-- **Edge Case Protection**: Time zone conversions include protection against DateTime overflow/underflow
+- **Edge Case Protection**: A time zone conversion whose result is outside the `DateTime` range throws `ArgumentOutOfRangeException` (since 9.0.0) instead of silently returning the input
 - **Debugging Support**: The thin public facade is marked `DebuggerHidden` and `DebuggerStepThrough`, so the debugger steps from your code straight into the implementation (`YANLib.Implementation`), whose code you can step through
 
 
@@ -241,7 +257,7 @@ The library provides focused coverage of date and time operations:
 |----------|-----------|
 | **Week Calculation** | GetWeekOfYear, GetWeekOfYear<T> |
 | **Month Calculation** | TotalMonth, TotalMonth<T> |
-| **Time Zone Conversion** | ChangeTimeZone |
+| **Time Zone Conversion** | ChangeTimeZone, ConvertTimeZone |
 | **Collection Week Calculation** | GetWeekOfYears<T> |
 | **Collection Time Zone Conversion** | ChangeTimeZones |
 | **Generic Type Support** | Generic versions of all operations |
@@ -250,10 +266,10 @@ The library provides focused coverage of date and time operations:
 
 ## Technical Details
 
-- **Week Number Calculation**: Implements ISO 8601 week numbering system for consistent week calculations
+- **Week Number Calculation**: Uses `ISOWeek.GetWeekOfYear` (ISO 8601: weeks start on Monday, week 1 contains the first Thursday), so the result does not depend on the current culture (since 9.0.0; 8.x used the current culture's calendar and week rule, which on en-US gave 53 for 2023-12-31)
 - **Month Difference Algorithm**: Uses a specialized algorithm that considers both year and month components for accurate month difference calculations
-- **Time Zone Conversion**: Implements time zone conversion using hour offsets rather than time zone identifiers
-- **DateTime Overflow Protection**: Includes safeguards against DateTime overflow/underflow during time zone conversions
+- **Time Zone Conversion**: Takes hour offsets, time zone IDs (`"Asia/Ho_Chi_Minh"`, `"UTC"`) or `TimeZoneInfo` objects; with a time zone, the offset it has at that moment is used, so daylight saving time is applied
+- **DateTime Range**: A conversion outside the `DateTime` range throws `ArgumentOutOfRangeException`
 - **String Parsing**: Uses `DateTime.TryParse` with InvariantCulture for consistent string-to-DateTime conversion
 - **Parallel Processing**: Only the in-place `ChangeTimeZone(List<...>)` overloads use `Parallel.For` (writing by index, so the order is kept) for lists with 1,000+ elements
 - **Generic Implementation**: Uses generic type parameters with constraints to support various return types

@@ -88,6 +88,7 @@ public static partial class YANText
     /// </summary>
     /// <param name="input">The string to convert. If <c>null</c> or whitespace, returns the input string.</param>
     /// <returns>The lowercase equivalent of the specified string, or the original string if it is <c>null</c> or whitespace.</returns>
+    /// <remarks>Uses the invariant culture since 9.0, so the result no longer depends on the current culture (under tr-TR, <c>'I'</c> was <c>'ı'</c>); the same as <see cref="LowerInvariant(string)"/>.</remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
     public static string? Lower(this string? input) => input.LowerImplement();
@@ -110,6 +111,7 @@ public static partial class YANText
     /// </summary>
     /// <param name="input">The string to convert. If <c>null</c> or whitespace, returns the input string.</param>
     /// <returns>The uppercase equivalent of the specified string, or the original string if it is <c>null</c> or whitespace.</returns>
+    /// <remarks>Uses the invariant culture since 9.0, so the result no longer depends on the current culture (under tr-TR, <c>'I'</c> was <c>'ı'</c>); the same as <see cref="UpperInvariant(string)"/>.</remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
     public static string? Upper(this string? input) => input.UpperImplement();

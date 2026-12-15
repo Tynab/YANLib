@@ -15,7 +15,7 @@ The library is organized into several functional categories:
 - **Single Object Parsing**: Convert objects to unmanaged types like int, double, DateTime, Guid, and enums
 - **Default Value Handling**: Specify default values to use when parsing fails
 - **Format Support**: Use format strings for parsing DateTime values
-- **Culture Choice**: `Parse` and `Parses` use the current culture; `ParseWith` and `ParsesWith` (since 8.4.0) take an `IFormatProvider` (see [Culture](#culture-parsewith--parseswith))
+- **Culture Choice**: `Parse` and `Parses` use the invariant culture (since 9.0.0; the current culture before); `ParseWith` and `ParsesWith` (since 8.4.0) take an `IFormatProvider` (see [Culture](#culture-parsewith--parseswith))
 
 ### Collection Conversion
 
@@ -101,8 +101,8 @@ IDictionary<object, object?> dict = new Dictionary<object, object?>
 Dictionary<int, string?> parsedDict = dict.Parses<int, string>(); // Returns {1: "Value1", 2: "Value2", 3: "Value3"}
 
 // Keys that parse to the same value: Parses<TKey, TValue>() throws ArgumentException, the onDuplicate overload decides
-// ("3.2" and "3.7" are both floored to 3 under a culture whose decimal separator is '.', such as en-US or the invariant culture)
-IDictionary<object, object?> clash = new Dictionary<object, object?> { { "1", "a" }, { 1, "b" }, { "3.2", "c" }, { "3.7", "d" } };
+// ("3" and "3.0" both parse to 3)
+IDictionary<object, object?> clash = new Dictionary<object, object?> { { "1", "a" }, { 1, "b" }, { "3", "c" }, { "3.0", "d" } };
 Dictionary<int, string?> keepFirst = clash.Parses<int, string>((stored, incoming) => stored); // {1: "a", 3: "c"}
 Dictionary<int, string?> keepLast = clash.Parses<int, string>((stored, incoming) => incoming); // {1: "b", 3: "d"}
 Dictionary<int, string?> merged = clash.Parses<int, string>((stored, incoming) => stored + incoming); // {1: "ab", 3: "cd"}
@@ -169,30 +169,32 @@ IEnumerable<Guid?> guidResults = mixedTypes.Parses<Guid?>(); // [null, null, nul
 
 ## Conversion Rules
 
-`Parse` never throws. Strings are parsed with `CultureInfo.CurrentCulture` and the same number styles as `Convert.ToInt32(string, IFormatProvider)` and its siblings (so `"1.5"` is 15 for `double` under `de-DE`). To parse with another culture, use `ParseWith` / `ParsesWith` (see [Culture](#culture-parsewith--parseswith)); the rules below apply to them as well.
+`Parse` never throws. Since 9.0.0, strings are parsed with `CultureInfo.InvariantCulture` (so `"1.5"` is 1.5 for `double` under any current culture) and without thousands separators (`"1,000".Parse<int>()` and `"1,5".Parse<double>()` are 0); 8.x used the current culture and the number styles of `Convert.ToInt32(string, IFormatProvider)` and its siblings. To parse with another culture, use `ParseWith` / `ParsesWith` (see [Culture](#culture-parsewith--parseswith)); the rules below apply to them as well.
 
 | Input | `Parse<int>()` | `Parse<int>(-1)` | `Parse<int?>()` |
 |-------|----------------|------------------|-----------------|
 | `"123"` | 123 | 123 | 123 |
-| `"3.7"` / `"-3.5"` | 3 / -4 (floored) | -1 | `null` |
+| `"3.7"` / `"-3.5"` | 0 | -1 | `null` |
+| `"3.0"` / `"3.00"` | 3 | 3 | 3 |
 | `"abc"` | 0 | -1 | `null` |
 | `"99999999999"` (out of range) | 0 | -1 | `null` |
-| `3.7` / `2.5` (boxed `double`) | 4 / 2 (rounded half to even) | 4 / 2 | 4 / 2 |
+| `3.7` / `2.5` (boxed `double`) | 0 | -1 | `null` |
+| `3.0` (boxed `double`) | 3 | 3 | 3 |
 | `1e10` (boxed, out of range) | 0 | -1 | `null` |
-| `2147483647.6` (boxed) | 2147483647 (the floor fits) | -1 | `null` |
+| `2147483647.6` (boxed) | 0 | -1 | `null` |
 
-- **Fractions**: a fractional string is floored, using the exact `decimal` value, only by the one-argument `Parse<T>()` with a non-nullable integer `T`; the `defaultValue` overload and nullable targets return the default / `null` instead. A boxed fractional number is rounded half to even by every overload; when only the rounded value is out of range (`2147483647.6`), `Parse<T>()` floors it if the floor fits.
+- **Fractions**: for an integer target, a value with a nonzero fractional part is a failed parse whatever its source (a string, a boxed `double`, `float` or `decimal`, a custom `IConvertible`), so every overload returns `0` / the default / `null`; a whole value such as `"3.0"` or `3.0` converts exactly. 8.x floored fractional strings in the one-argument `Parse<T>()` and rounded boxed numbers half to even, so a price of `2.99` silently became 3.
 - **Out of range**: never throws and never wraps around: the result is `0` / `null` / the converted `defaultValue`.
 - **`nint` / `nuint`**: supported as targets and as inputs (converted through `long` / `ulong`).
 - **Already the target type**: an input that already is a `T` is returned unchanged (a derived instance typed as its base class stays the same instance; a `DateTime` keeps its milliseconds and `Kind`). A `defaultValue` of type `T` is returned unchanged as well, also when a `format` is given.
-- **`DateTime` default with a format**: a `defaultValue` that is not a `DateTime` (usually a string) is turned into text and parsed with the `format` strings first and, if they do not match, like an input without a format (the current culture, or the provider of `ParseWith` / `ParsesWith`); if that fails too, the result is `DateTime.MinValue`. So `"bad".Parse<DateTime>("2025-01-01", "dd/MM/yyyy")` is 1 January 2025, and `"bad".Parse<DateTime>("02/01/2025", "dd/MM/yyyy")` is 2 January 2025 under any culture because the format matches. Other non-`DateTime` defaults take the same path: a `DateTimeOffset` or `DateOnly` default whose text does not match the format now gives the same result as without a format (before 8.4.0, `DateTime.MinValue`), and one whose text matches is parsed with the format, as before (under the invariant culture, `new DateOnly(2025, 1, 2)` is the text 01/02/2025, so with `"dd/MM/yyyy"` it gives 1 February 2025, and without a format 2 January 2025).
+- **`DateTime` default with a format**: a `defaultValue` that is not a `DateTime` (usually a string) is turned into text and parsed with the `format` strings first and, if they do not match, like an input without a format (the invariant culture, or the provider of `ParseWith` / `ParsesWith`); if that fails too, the result is `DateTime.MinValue`. So `"bad".Parse<DateTime>("2025-01-01", "dd/MM/yyyy")` is 1 January 2025, and `"bad".Parse<DateTime>("02/01/2025", "dd/MM/yyyy")` is 2 January 2025 under any culture because the format matches. Other non-`DateTime` defaults take the same path: a `DateTimeOffset` or `DateOnly` default whose text does not match the format now gives the same result as without a format (before 8.4.0, `DateTime.MinValue`), and one whose text matches is parsed with the format, as before (under the invariant culture, `new DateOnly(2025, 1, 2)` is the text 01/02/2025, so with `"dd/MM/yyyy"` it gives 1 February 2025, and without a format 2 January 2025).
 - **`char`**: `5.Parse<char>()` converts through the text (`'5'`), `5.Parse<char>('#')` through `Convert.ToChar` (`'\u0005'`).
 - **Failing `ToString()`**: an input whose `ToString()` throws is treated as unparsable.
-- **Dictionary keys that parse to the same value**: `Parses<TKey, TValue>(IDictionary<object, object?>)` throws `ArgumentException` when two keys parse to the same `TKey` (`"1"` and `1`, or `"3.2"` and `"3.7"`, which are both floored to 3 under a culture whose decimal separator is `.`, such as the invariant culture). Since 8.4.0, `Parses<TKey, TValue>(onDuplicate)` takes a `Func<TValue?, TValue?, TValue?>` that receives the value stored for the key and the parsed value of the new entry and returns the value to store: `(stored, incoming) => stored` keeps the first, `(stored, incoming) => incoming` the last, in the enumeration order of the input dictionary (insertion order for a `Dictionary` without removals). It is not called when no keys collide, an exception it throws propagates, and a `null` function throws `ArgumentNullException`. The entries are read as the input enumerates them, without being re-keyed, so keys that the input's own comparer keeps apart (two distinct `"1"` strings, or two boxes of the same value, under `ReferenceEqualityComparer`) reach the function when they parse to the same key; the overload without `onDuplicate` copies the input under the default comparer first, as in 8.3.3, so for them it throws `ArgumentException` from that copy.
+- **Dictionary keys that parse to the same value**: `Parses<TKey, TValue>(IDictionary<object, object?>)` throws `ArgumentException` when two keys parse to the same `TKey` (`"1"` and `1`, or `"3"` and `"3.0"`). Since 8.4.0, `Parses<TKey, TValue>(onDuplicate)` takes a `Func<TValue?, TValue?, TValue?>` that receives the value stored for the key and the parsed value of the new entry and returns the value to store: `(stored, incoming) => stored` keeps the first, `(stored, incoming) => incoming` the last, in the enumeration order of the input dictionary (insertion order for a `Dictionary` without removals). It is not called when no keys collide, an exception it throws propagates, and a `null` function throws `ArgumentNullException`. The entries are read as the input enumerates them, without being re-keyed, so keys that the input's own comparer keeps apart (two distinct `"1"` strings, or two boxes of the same value, under `ReferenceEqualityComparer`) reach the function when they parse to the same key; the overload without `onDuplicate` copies the input under the default comparer first, as in 8.3.3, so for them it throws `ArgumentException` from that copy.
 
 ### Culture (`ParseWith` / `ParsesWith`)
 
-Since 8.4.0, `ParseWith` and `ParsesWith` take an `IFormatProvider` right after the input and otherwise follow `Parse` and `Parses`. `Parse` and `Parses` keep reading `CultureInfo.CurrentCulture`.
+Since 8.4.0, `ParseWith` and `ParsesWith` take an `IFormatProvider` right after the input and otherwise follow `Parse` and `Parses`. `Parse` and `Parses` use `CultureInfo.InvariantCulture` (since 9.0.0); pass `CultureInfo.CurrentCulture` to parse user input in the user's culture.
 
 | Overload | Same rules as |
 |----------|---------------|
@@ -206,30 +208,36 @@ using System.Globalization;
 
 CultureInfo.CurrentCulture = new CultureInfo("vi-VN"); // ',' is the decimal separator, '.' the group separator
 
-double a = "1.5".Parse<double>(); // 15
-double b = "1.5".ParseWith<double>(CultureInfo.InvariantCulture); // 1.5 under any current culture
-double c = "1,5".ParseWith<double>(null); // 1.5: a null provider is the current culture, as in Parse
-string? d = 1.5.ParseWith<string>(CultureInfo.InvariantCulture); // "1.5" (1.5.Parse<string>() is "1,5")
-double e = "abc".ParseWith<double>(CultureInfo.InvariantCulture, "2.5"); // 2.5: the default value is parsed with the provider too
-int f = "3.7".ParseWith<int>(CultureInfo.InvariantCulture); // 3: the rules of Parse<int>() (floored)
-int g = "3.7".ParseWith<int>(CultureInfo.InvariantCulture, null); // 0: the rules of Parse<int>(null)
-IEnumerable<decimal>? h = new object?[] { "1,234.5", "x" }.ParsesWith<decimal>(CultureInfo.InvariantCulture, -1m); // [1234.5, -1]
+double a = "1.5".Parse<double>(); // 1.5: Parse uses the invariant culture (15 in 8.x)
+double b = "1,5".ParseWith<double>(CultureInfo.CurrentCulture); // 1.5 under vi-VN
+double c = "1,5".ParseWith<double>(null); // 0: a null provider is the invariant culture, as in Parse
+string? d = 1.5.ParseWith<string>(CultureInfo.CurrentCulture); // "1,5" (1.5.Parse<string>() is "1.5")
+double e = "abc".ParseWith<double>(CultureInfo.CurrentCulture, "2,5"); // 2.5: the default value is parsed with the provider too
+int f = "3.7".ParseWith<int>(CultureInfo.InvariantCulture); // 0: a fractional value is a failed parse (3 in 8.x)
+int g = "3.0".ParseWith<int>(CultureInfo.InvariantCulture, null); // 3
+IEnumerable<decimal>? h = new object?[] { "1234.5", "1,234.5", "x" }.ParsesWith<decimal>(CultureInfo.InvariantCulture, -1m); // [1234.5, -1, -1]: no thousands separators
 DateTime i = "01/02/2025".ParseWith<DateTime>(new CultureInfo("en-GB"), null); // 1 February 2025
 DateTime j = "13/12/2025".ParseWith<DateTime>(new CultureInfo("de-DE"), null, "dd/MM/yyyy"); // 13 December 2025 (exact formats are invariant)
 ```
 
-- **What the provider controls**: number parsing, `DateTime` and `TimeSpan` text without an exact format, `Convert.ChangeType` (a custom `IConvertible` input receives the provider), and the text of an input or default value that implements `IFormattable`. That text comes from `ToString(null, provider)`, also for `string` targets. For a custom type it can differ from `ToString()`, which `Parse` and a `null` provider use, so there `ParseWith(CultureInfo.CurrentCulture)` can differ from `Parse`. An enum input is the exception: `Enum` ignores the provider, so a negative enum value without a name, such as `(DayOfWeek)(-1)`, gets the negative sign of the current culture (`"−1"` with U+2212 under `sv-SE`, also from `ParseWith<string>(CultureInfo.InvariantCulture)`).
+- **What the provider controls**: number parsing, `DateTime` and `TimeSpan` text without an exact format, `Convert.ChangeType` (a custom `IConvertible` input receives the provider), and the text of an input or default value that implements `IFormattable`. That text comes from `ToString(null, provider)`, also for `string` targets. A `null` provider (and `Parse`) formats it with the invariant culture (since 9.0.0; 8.x called `ToString()`). A negative enum value without a name, such as `(DayOfWeek)(-1)`, is written as its number with the same culture (8.x always used the negative sign of the current culture, `"−1"` with U+2212 under `sv-SE`).
 - **Exact formats stay invariant**: the `format` strings are matched with `CultureInfo.InvariantCulture`, as by `Parse` (`/` and `:` are literal); the provider does not change them. `"13.12.2025".ParseWith<DateTime>(new CultureInfo("de-DE"), null, "dd/MM/yyyy")` is `default`, while without a format `"13.12.2025".ParseWith<DateTime>(new CultureInfo("de-DE"), null)` is 13 December 2025.
-- **`null` provider**: the same as the existing overload. `ParsesWith` is lazy like `Parses`: with a `null` provider every element is parsed with the culture of the thread that enumerates the result, while an explicit provider, also `CultureInfo.CurrentCulture`, is the one passed to `ParsesWith`.
-- **One-argument and default-value rules**: `defaultValue` has no default value in `ParseWith`, so `ParseWith<int>(provider)` follows `Parse<int>()` (floors fractional strings, `null` for a nullable `T`) and `ParseWith<int>(provider, null)` follows `Parse<int>(null)`.
+- **`null` provider**: the same as the existing overload. `ParsesWith` is lazy like `Parses`: with a `null` provider every element is parsed with the invariant culture, while an explicit provider, also `CultureInfo.CurrentCulture`, is the one passed to `ParsesWith` (not the culture of the thread that enumerates the result).
+- **One-argument and default-value rules**: `defaultValue` has no default value in `ParseWith`, so `ParseWith<int>(provider)` follows `Parse<int>()` (`null` for a nullable `T`) and `ParseWith<int>(provider, null)` follows `Parse<int>(null)`.
 - **Never throws**, also when the provider throws (for example from `GetFormat`): that step counts as a failed parse.
-- **Not affected**: `Guid` and enum names do not depend on the culture (the sign of a negative enum value without a name does, see above). The dictionary and lookup forms of `Parses`, the `YANEnumerable` conversions (`ToList<T>`, `ToArray<T>`, ...) and `Parses<T>(params object?[]?)` have no provider form and use the current culture; an `object?[]` array binds to `ParsesWith<T>(IEnumerable<object?>?, ...)`.
+- **Not affected**: `Guid` and enum names do not depend on the culture (the sign of a negative enum value without a name does, see above). The dictionary and lookup forms of `Parses`, the `YANEnumerable` conversions (`ToList<T>`, `ToArray<T>`, ...) and `Parses<T>(params object?[]?)` have no provider form and use the invariant culture; an `object?[]` array binds to `ParsesWith<T>(IEnumerable<object?>?, ...)`.
+
+### Changes in 9.0.0
+
+- **Invariant culture**: `Parse`, `Parses`, the `YANEnumerable` conversions and a `null` provider in `ParseWith` / `ParsesWith` parse and format with `CultureInfo.InvariantCulture`; 8.x used the current culture, so the same input gave a different number on a server set to `vi-VN` or `de-DE` (`"1.5".Parse<double>()` was 15 there). Pass `CultureInfo.CurrentCulture` to `ParseWith` for user input.
+- **No thousands separators**: `"1,000".Parse<int>()`, `"1,5".Parse<double>()` and `"1,234.5".Parse<decimal>()` are failed parses (8.x accepted the group separator anywhere, so `"1,5"` was 15).
+- **Fractions are failures for integer targets**: `"3.7".Parse<int>()`, `2.7.Parse<int>()` and `2.5m.Parse<int>(-1)` return `0` / `-1` / `null` instead of a floored or rounded number; `"3.0"` and `3.0` still convert to 3. The same rule applies to the `YANEnumerable` conversions (`new object[] { "3.5", 2.7 }.ToList<int>()` is `[0, 0]`).
 
 ### Changes since 8.3.3
 
 - Out-of-range integer conversions (`"99999999999".Parse<int>()`, `1e10.Parse<int>()`, and through them `100000.Pow(2)` or `int.MinValue.Abs()` on `int`) used to crash the process with a stack overflow; they now return `0` / `null` / the default value.
 - `nint` / `nuint` conversions work (`"5".Parse<nint>(0)` was 0, `"5".Parse<nint?>()` was `null`, `((object)5).Parse<nint>()` crashed).
-- Fractional strings are floored exactly: `"2.9999999999999999".Parse<int>()` is 2 (was 3), `"0.99999999999999999999".Parse<byte>()` is 0 (was 1), `"12345678901234567.9".Parse<long>()` is 12345678901234567 (was 12345678901234600).
+- (Replaced in 9.0.0, where fractions are failures) Fractional strings are floored exactly: `"2.9999999999999999".Parse<int>()` is 2 (was 3), `"0.99999999999999999999".Parse<byte>()` is 0 (was 1), `"12345678901234567.9".Parse<long>()` is 12345678901234567 (was 12345678901234600).
 - Inputs that already have the target type are returned unchanged: `Animal a = new Dog(); a.IsDefault()` is `false` (was `true`), `new object[] { dog }.ToList<Animal>()` is `[dog]` (was `[null]`), parsed `DateTime` values keep milliseconds and `Kind`.
 - `"bad".Parse<DateTime>(dt, "dd/MM/yyyy")` returns `dt` (was `DateTime.MinValue`).
 - In `Parse<DateTime>` with a `format`, a default value that is not a `DateTime` and does not match the format is parsed again without it: `"bad".Parse<DateTime>("2025-01-01", "dd/MM/yyyy")` is 1 January 2025 (was `DateTime.MinValue`), also in `ParseWith`, `Parses` and `ParsesWith`. Only results that were `DateTime.MinValue` change.

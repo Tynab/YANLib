@@ -67,7 +67,7 @@ public static partial class YANUnmanaged
     /// <param name="input">The collection of objects to parse. If <c>null</c> or empty, returns <c>null</c>.</param>
     /// <param name="provider">
     /// The culture-specific format information for every element (see <see cref="ParseWith{T}(object, IFormatProvider)"/>). If <c>null</c>, the
-    /// current culture of the enumerating thread is read for each element, exactly as by <see cref="Parses{T}(IEnumerable{object})"/>.
+    /// invariant culture is used for each element, exactly as by <see cref="Parses{T}(IEnumerable{object})"/>.
     /// </param>
     /// <returns>A collection of parsed values of type <typeparamref name="T"/>, or <c>null</c> if the input is <c>null</c> or empty.</returns>
     /// <remarks>
@@ -87,7 +87,7 @@ public static partial class YANUnmanaged
     /// <param name="input">The non-generic collection of objects to parse. If <c>null</c> or empty, returns <c>null</c>.</param>
     /// <param name="provider">
     /// The culture-specific format information for every element (see <see cref="ParseWith{T}(object, IFormatProvider)"/>). If <c>null</c>, the
-    /// current culture of the enumerating thread is read for each element, exactly as by <see cref="Parses{T}(System.Collections.IEnumerable)"/>.
+    /// invariant culture is used for each element, exactly as by <see cref="Parses{T}(System.Collections.IEnumerable)"/>.
     /// </param>
     /// <returns>A collection of parsed values of type <typeparamref name="T"/>, or <c>null</c> if the input is <c>null</c> or empty.</returns>
     /// <remarks>
