@@ -53,7 +53,7 @@ public partial class YANEnumerableTest
     public void ToImmutableArray_MixedTypes_ParsesCorrectly_ImmutableEnumerable()
     {
         // Arrange
-        IEnumerable<object?> input = ["1", 2, "3.5"];
+        IEnumerable<object?> input = ["1", 2, "3.0"];
 
         // Act
         var result = input.ToImmutableArray<int>();
@@ -105,7 +105,7 @@ public partial class YANEnumerableTest
     public void ToImmutableArray_ParamsOverload_ReturnsTypedImmutableArray_ImmutableEnumerable()
     {
         // Act
-        var result = YANEnumerable.ToImmutableArray<int>("1", 2, "3.5");
+        var result = YANEnumerable.ToImmutableArray<int>("1", 2, "3.0");
 
         // Assert
         Assert.NotEmpty(result);
@@ -139,7 +139,7 @@ public partial class YANEnumerableTest
     public void ToImmutableArray_NonGenericCollection_ReturnsTypedImmutableArray_ImmutableEnumerable()
     {
         // Arrange
-        ArrayList input = ["1", 2, "3.5"];
+        ArrayList input = ["1", 2, "3.0"];
 
         // Act
         var result = input.ToImmutableArray<int>();
@@ -241,7 +241,7 @@ public partial class YANEnumerableTest
     public void ToImmutableList_MixedTypes_ParsesCorrectly_ImmutableEnumerable()
     {
         // Arrange
-        IEnumerable<object?> input = ["1", 2, "3.5"];
+        IEnumerable<object?> input = ["1", 2, "3.0"];
 
         // Act
         var result = input.ToImmutableList<int>();
@@ -293,7 +293,7 @@ public partial class YANEnumerableTest
     public void ToImmutableList_ParamsOverload_ReturnsTypedImmutableList_ImmutableEnumerable()
     {
         // Act
-        var result = YANEnumerable.ToImmutableList<int>("1", 2, "3.5");
+        var result = YANEnumerable.ToImmutableList<int>("1", 2, "3.0");
 
         // Assert
         Assert.NotNull(result);
@@ -329,7 +329,7 @@ public partial class YANEnumerableTest
     public void ToImmutableList_NonGenericCollection_ReturnsTypedImmutableList_ImmutableEnumerable()
     {
         // Arrange
-        ArrayList input = ["1", 2, "3.5"];
+        ArrayList input = ["1", 2, "3.0"];
 
         // Act
         var result = input.ToImmutableList<int>();
@@ -409,7 +409,7 @@ public partial class YANEnumerableTest
     public void ToImmutableHashSet_MixedTypes_ParsesCorrectly_ImmutableEnumerable()
     {
         // Arrange
-        IEnumerable<object?> input = ["1", 2, "3.5"];
+        IEnumerable<object?> input = ["1", 2, "3.0"];
 
         // Act
         var result = input.ToImmutableHashSet<int>();
@@ -459,7 +459,7 @@ public partial class YANEnumerableTest
     public void ToImmutableHashSet_ParamsOverload_ReturnsTypedImmutableHashSet_ImmutableEnumerable()
     {
         // Act
-        var result = YANEnumerable.ToImmutableHashSet<int>("1", 2, "3.5");
+        var result = YANEnumerable.ToImmutableHashSet<int>("1", 2, "3.0");
 
         // Assert
         Assert.NotNull(result);
@@ -495,7 +495,7 @@ public partial class YANEnumerableTest
     public void ToImmutableHashSet_NonGenericCollection_ReturnsTypedImmutableHashSet_ImmutableEnumerable()
     {
         // Arrange
-        ArrayList input = ["1", 2, "3.5"];
+        ArrayList input = ["1", 2, "3.0"];
 
         // Act
         var result = input.ToImmutableHashSet<int>();
@@ -621,13 +621,13 @@ public partial class YANEnumerableTest
     [Fact]
     public void ToImmutableDictionary_DuplicateKeys_ThrowsUnlessOnDuplicate_ImmutableEnumerable()
     {
-        // Arrange (1.2 and 0.8 are both rounded to the int 1, 3.4 and 2.6 to 3)
+        // Arrange (two keys parse to the int 1 and two to 3; since 9.0.0 a key with a fractional part is a failure, not rounded)
         IEnumerable<object?> input =
         [
-            new KeyedItem(1.2, "first"),
-            new KeyedItem(0.8, "second"),
-            new KeyedItem(3.4, "a"),
-            new KeyedItem(2.6, "b")
+            new KeyedItem(1.0, "first"),
+            new KeyedItem(1.0, "second"),
+            new KeyedItem(3.0, "a"),
+            new KeyedItem(3.0, "b")
         ];
 
         // Act
@@ -708,7 +708,7 @@ public partial class YANEnumerableTest
     public void ToImmutableStack_MixedTypes_ParsesCorrectly_ImmutableEnumerable()
     {
         // Arrange
-        IEnumerable<object?> input = ["1", 2, "3.5"];
+        IEnumerable<object?> input = ["1", 2, "3.0"];
 
         // Act
         var result = input.ToImmutableStack<int>();
@@ -779,7 +779,7 @@ public partial class YANEnumerableTest
     public void ToImmutableStack_ParamsOverload_ReturnsTypedImmutableStack_ImmutableEnumerable()
     {
         // Act
-        var result = YANEnumerable.ToImmutableStack<int>("1", 2, "3.5");
+        var result = YANEnumerable.ToImmutableStack<int>("1", 2, "3.0");
 
         // Assert
         Assert.NotNull(result);
@@ -815,7 +815,7 @@ public partial class YANEnumerableTest
     public void ToImmutableStack_NonGenericCollection_ReturnsTypedImmutableStack_ImmutableEnumerable()
     {
         // Arrange
-        ArrayList input = ["1", 2, "3.5"];
+        ArrayList input = ["1", 2, "3.0"];
 
         // Act
         var result = input.ToImmutableStack<int>();
@@ -903,7 +903,7 @@ public partial class YANEnumerableTest
     public void ToImmutableQueue_MixedTypes_ParsesCorrectly_ImmutableEnumerable()
     {
         // Arrange
-        IEnumerable<object?> input = ["1", 2, "3.5"];
+        IEnumerable<object?> input = ["1", 2, "3.0"];
 
         // Act
         var result = input.ToImmutableQueue<int>();
@@ -974,7 +974,7 @@ public partial class YANEnumerableTest
     public void ToImmutableQueue_ParamsOverload_ReturnsTypedImmutableQueue_ImmutableEnumerable()
     {
         // Act
-        var result = YANEnumerable.ToImmutableQueue<int>("1", 2, "3.5");
+        var result = YANEnumerable.ToImmutableQueue<int>("1", 2, "3.0");
 
         // Assert
         Assert.NotNull(result);
@@ -1010,7 +1010,7 @@ public partial class YANEnumerableTest
     public void ToImmutableQueue_NonGenericCollection_ReturnsTypedImmutableQueue_ImmutableEnumerable()
     {
         // Arrange
-        ArrayList input = ["1", 2, "3.5"];
+        ArrayList input = ["1", 2, "3.0"];
 
         // Act
         var result = input.ToImmutableQueue<int>();
@@ -1088,7 +1088,7 @@ public partial class YANEnumerableTest
     public void ToImmutableSortedSet_MixedTypes_ParsesCorrectly_ImmutableEnumerable()
     {
         // Arrange
-        IEnumerable<object?> input = ["3.5", 1, "2"];
+        IEnumerable<object?> input = ["3.0", 1, "2"];
 
         // Act
         var result = input.ToImmutableSortedSet<int>();
@@ -1103,7 +1103,7 @@ public partial class YANEnumerableTest
     public void ToImmutableSortedSet_NullValues_HandlesNullsCorrectly_ImmutableEnumerable()
     {
         // Arrange
-        IEnumerable<object?> input = ["3.5", null, "2"];
+        IEnumerable<object?> input = ["3.0", null, "2"];
 
         // Act
         var result = input.ToImmutableSortedSet<string?>();
@@ -1112,9 +1112,9 @@ public partial class YANEnumerableTest
         Assert.NotNull(result);
         Assert.Equal(3, result.Count);
 
-        Assert.Collection(result, Assert.Null, item => Assert.Equal("2", item), item => Assert.Equal("3.5", item));
+        Assert.Collection(result, Assert.Null, item => Assert.Equal("2", item), item => Assert.Equal("3.0", item));
 
-        var expected = new string?[] { null, "2", "3.5" };
+        var expected = new string?[] { null, "2", "3.0" };
         Assert.True(expected.SequenceEqual(result));
     }
 
@@ -1298,12 +1298,12 @@ public partial class YANEnumerableTest
     [Fact]
     public void ToImmutableSortedDictionary_DuplicateKeys_ThrowsUnlessOnDuplicate_ImmutableEnumerable()
     {
-        // Arrange (2.6 and 3.4 are both rounded to 3; first and last follow the input order, not the key order)
+        // Arrange (two keys parse to 3; first and last follow the input order, not the key order)
         IEnumerable<object?> input =
         [
-            new KeyedItem(2.6, "b"),
-            new KeyedItem(0.8, "single"),
-            new KeyedItem(3.4, "a")
+            new KeyedItem(3.0, "b"),
+            new KeyedItem(1.0, "single"),
+            new KeyedItem(3.0, "a")
         ];
 
         // Act

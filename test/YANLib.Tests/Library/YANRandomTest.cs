@@ -944,10 +944,10 @@ public partial class YANRandomTest
     }
 
     [Fact]
-    public void NextString_PassedInstance_DrawsOnlyTheLength_RandomExtension()
+    public void NextString_PassedInstance_DrawsTheLengthAndEveryCharacter_RandomExtension()
     {
-        // pin: the documented behaviour (see YANRandom.md, Thread Safety), as in 8.3.3: the characters come from Random.Shared, and the
-        // passed instance only draws the length when size is null; a NextString that draws its characters from it would change this test
+        // 9.0.0: the length (when size is null) and every character are drawn from the passed instance, in order; 8.x drew the
+        // characters from Random.Shared
         // Arrange
         var sized = new CountingRandom();
         var unsized = new CountingRandom();
@@ -958,10 +958,24 @@ public partial class YANRandomTest
 
         // Assert
         Assert.Equal(8, fixedLength.Length);
-        Assert.Equal(0, sized.Draws);
-        Assert.Equal(254, randomLength.Length);
-        Assert.Equal(1, unsized.Draws);
+        Assert.Equal(8, sized.Draws);
+        Assert.Equal("zzzzzzzz", fixedLength);
+        Assert.Equal(1 + randomLength.Length, unsized.Draws);
         Assert.True(randomLength.All(static c => c is >= 'a' and <= 'z'));
+    }
+
+    [Fact]
+    public void NextString_SeededInstance_IsReproducible_RandomExtension()
+    {
+        // Act
+        var first = new Random(42).NextString(16);
+        var second = new Random(42).NextString(16);
+        var firstUnsized = new Random(7).NextString();
+        var secondUnsized = new Random(7).NextString();
+
+        // Assert
+        Assert.Equal(first, second);
+        Assert.Equal(firstUnsized, secondUnsized);
     }
 
     /// <summary>A <see cref="Random"/> that counts its draws; each draw is the largest value below the exclusive upper bound.</summary>

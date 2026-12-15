@@ -50,10 +50,24 @@ public partial class YANEnumerableTest
     }
 
     [Fact]
+    public void ToArray_FractionalValue_IsAFailure_Enumerable()
+    {
+        // 9.0.0: a value with a fractional part is not converted to an integer type (8.x floored "3.5" to 3)
+        // Arrange
+        IEnumerable<object?> input = ["3.5", 2.7, "4.0"];
+
+        // Act
+        var result = input.ToArray<int>();
+
+        // Assert
+        Assert.Equal([0, 0, 4], result);
+    }
+
+    [Fact]
     public void ToArray_MixedTypes_ParsesCorrectly_Enumerable()
     {
         // Arrange
-        IEnumerable<object?> input = ["1", 2, "3.5"];
+        IEnumerable<object?> input = ["1", 2, "3.0"];
 
         // Act
         var result = input.ToArray<int>();
@@ -105,7 +119,7 @@ public partial class YANEnumerableTest
     public void ToArray_ParamsOverload_ReturnsTypedArray_Enumerable()
     {
         // Act
-        var result = YANEnumerable.ToArray<int>("1", 2, "3.5");
+        var result = YANEnumerable.ToArray<int>("1", 2, "3.0");
 
         // Assert
         Assert.NotNull(result);
@@ -141,7 +155,7 @@ public partial class YANEnumerableTest
     public void ToArray_NonGenericCollection_ReturnsTypedArray_Enumerable()
     {
         // Arrange
-        System.Collections.ArrayList input = ["1", 2, "3.5"];
+        System.Collections.ArrayList input = ["1", 2, "3.0"];
 
         // Act
         var result = input.ToArray<int>();
@@ -235,7 +249,7 @@ public partial class YANEnumerableTest
     public void ToList_MixedTypes_ParsesCorrectly_Enumerable()
     {
         // Arrange
-        IEnumerable<object?> input = ["1", 2, "3.5"];
+        IEnumerable<object?> input = ["1", 2, "3.0"];
 
         // Act
         var result = input.ToList<int>();
@@ -287,7 +301,7 @@ public partial class YANEnumerableTest
     public void ToList_ParamsOverload_ReturnsTypedList_Enumerable()
     {
         // Act
-        var result = YANEnumerable.ToList<int>("1", 2, "3.5");
+        var result = YANEnumerable.ToList<int>("1", 2, "3.0");
 
         // Assert
         Assert.NotNull(result);
@@ -323,7 +337,7 @@ public partial class YANEnumerableTest
     public void ToList_NonGenericCollection_ReturnsTypedList_Enumerable()
     {
         // Arrange
-        System.Collections.ArrayList input = ["1", 2, "3.5"];
+        System.Collections.ArrayList input = ["1", 2, "3.0"];
 
         // Act
         var result = input.ToList<int>();
@@ -403,7 +417,7 @@ public partial class YANEnumerableTest
     public void ToHashSet_MixedTypes_ParsesCorrectly_Enumerable()
     {
         // Arrange
-        IEnumerable<object?> input = ["1", 2, "3.5"];
+        IEnumerable<object?> input = ["1", 2, "3.0"];
 
         // Act
         var result = input.ToHashSet<int>();
@@ -453,7 +467,7 @@ public partial class YANEnumerableTest
     public void ToHashSet_ParamsOverload_ReturnsTypedHashSet_Enumerable()
     {
         // Act
-        var result = YANEnumerable.ToHashSet<int>("1", 2, "3.5");
+        var result = YANEnumerable.ToHashSet<int>("1", 2, "3.0");
 
         // Assert
         Assert.NotNull(result);
@@ -489,7 +503,7 @@ public partial class YANEnumerableTest
     public void ToHashSet_NonGenericCollection_ReturnsTypedHashSet_Enumerable()
     {
         // Arrange
-        System.Collections.ArrayList input = ["1", 2, "3.5"];
+        System.Collections.ArrayList input = ["1", 2, "3.0"];
 
         // Act
         var result = input.ToHashSet<int>();
@@ -615,11 +629,11 @@ public partial class YANEnumerableTest
     [Fact]
     public void ToDictionary_DuplicateKeys_ThrowsArgumentException_Enumerable()
     {
-        // Arrange (the keys 1.2 and 0.8 are both rounded to the int 1)
+        // Arrange (both keys parse to the int 1)
         IEnumerable<object?> input =
         [
-            new KeyedItem(1.2, "first"),
-            new KeyedItem(0.8, "second")
+            new KeyedItem(1.0, "first"),
+            new KeyedItem(1.0, "second")
         ];
 
         // Act
@@ -632,14 +646,14 @@ public partial class YANEnumerableTest
     [Fact]
     public void ToDictionary_DuplicateKeysWithOnDuplicate_ResolvesInInputOrder_Enumerable()
     {
-        // Arrange (1.2 and 0.8 are both rounded to the int 1, 3.4 and 2.6 to 3)
+        // Arrange (two keys parse to the int 1 and two to 3; since 9.0.0 a key with a fractional part is a failure, not rounded)
         IEnumerable<object?> input =
         [
-            new KeyedItem(1.2, "first"),
+            new KeyedItem(1.0, "first"),
             "not an item",
-            new KeyedItem(0.8, "second"),
-            new KeyedItem(3.4, "a"),
-            new KeyedItem(2.6, "b"),
+            new KeyedItem(1.0, "second"),
+            new KeyedItem(3.0, "a"),
+            new KeyedItem(3.0, "b"),
             new KeyedItem(5, "single")
         ];
 
@@ -660,8 +674,8 @@ public partial class YANEnumerableTest
         // Arrange
         IEnumerable<object?> input =
         [
-            new KeyedItem(1.2, "first"),
-            new KeyedItem(0.8, "second")
+            new KeyedItem(1.0, "first"),
+            new KeyedItem(1.0, "second")
         ];
 
         // Act
