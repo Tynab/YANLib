@@ -19,6 +19,10 @@ public partial class IdGenerator
 
     private const int TOTAL_BITS = 23;
 
+    // How far the system clock may move back (for example an NTP step) before NextId throws: within it, NextId waits until the clock is
+    // back at the last timestamp it used.
+    private const long MAX_CLOCK_BACKWARD_MILLISECONDS = 5;
+
     // The largest time since the epoch, in milliseconds, that the 41-bit timestamp field holds (2^41 - 1, about 69.7 years).
     private const long MAX_TIMESTAMP = (1L << (64 - TOTAL_BITS)) - 1;
 

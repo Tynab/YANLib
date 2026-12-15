@@ -31,7 +31,8 @@ The library offers several key capabilities:
 ### Thread Safety
 
 - **Synchronized Access**: Thread-safe implementation for concurrent ID generation
-- **Clock Drift Handling**: Protection against system clock moving backwards (`InvalidOperationException`)
+- **Clock Drift Handling**: A step back of the system clock of up to 5 ms is waited out; a larger one throws `InvalidOperationException`
+- **One Epoch per Generator**: After the first ID, a call with another `timestampEpoch` throws `ArgumentException`, because IDs with different epochs could be equal
 - **Sequence Overflow**: Automatic handling of sequence overflow within the same millisecond
 
 
@@ -149,18 +150,16 @@ Console.WriteLine($"Worker ID: {workerId}");
 Console.WriteLine($"Datacenter ID: {datacenterId}");
 
 // Extract components using a specific bit allocation strategy
-// (since 8.4.0 the strategy overloads have no sequence parameter; the old ones, which ignore it, are obsolete)
 var strategicComponents = IdGenerator.ExtractIdComponents(
     id,
     BitAllocationStrategy.MoreDistributed
 );
 
 // Extract components from an ID with custom bit allocation
-// (the sequence argument is ignored: earlier versions subtracted it from the timestamp; it can be left out)
+// (since 9.0.0 there is no sequence parameter; the third positional argument is workerIdBits)
 var customComponents = IdGenerator.ExtractIdComponents(
     id: id,
     timestampEpoch: IdGenerator.TIMESTAMP_EPOCH,
-    sequence: 0,
     workerIdBits: 10,
     datacenterIdBits: 10,
     sequenceBits: 3
@@ -282,9 +281,10 @@ catch (ArgumentOutOfRangeException ex)
 }
 
 // Handle clock moving backwards
-// This would occur if the system clock is adjusted backwards while the application is running:
-// NextId throws an InvalidOperationException when the clock is earlier than when the same generator
-// made its previous ID, to prevent duplicate IDs. The first call on a new generator never throws it,
+// This would occur if the system clock is adjusted backwards while the application is running.
+// A step back of up to 5 ms (an NTP correction, for example) is waited out: NextId waits until the
+// clock is back at the time of the previous ID and then goes on. A larger step back throws an
+// InvalidOperationException, to prevent duplicate IDs. The first call on a new generator never throws it,
 // so the check matters for a long-lived generator that is created once and reused
 var sharedGenerator = new IdGenerator(1, 1);
 long firstId = sharedGenerator.NextId(); // Never throws it: there is no earlier ID yet
@@ -296,11 +296,30 @@ try
 }
 catch (InvalidOperationException ex)
 {
-    // Printed only when the clock is now earlier than when firstId was made:
-    Console.WriteLine(ex.Message); // "Clock moved backwards. Refusing to generate ID for timestamp earlier than last timestamp."
+    // Printed only when the clock is now more than 5 ms earlier than when firstId was made:
+    Console.WriteLine(ex.Message); // "Clock moved backwards by 1200 ms, more than the 5 ms that NextId waits out. ..."
+}
+
+// One generator, one epoch
+// IDs with different epochs can be equal, so every ID of a generator uses the epoch of its first ID
+try
+{
+    long otherEpochId = sharedGenerator.NextId(1577836800000);
+}
+catch (ArgumentException ex)
+{
+    Console.WriteLine(ex.ParamName); // "timestampEpoch" (use another IdGenerator for another epoch)
 }
 ```
 
+
+## Changes in 9.0.0
+
+- The `Extract*` overloads with custom bit counts no longer take the ignored `sequence` parameter: the signature is `ExtractIdComponents(long id, long timestampEpoch = TIMESTAMP_EPOCH, int workerIdBits = 5, int datacenterIdBits = 5, int sequenceBits = 13)`, and the same for the alphabetic and alphanumeric variants with a `string` ID. A call that passed `sequence` by name, or by position together with all three bit counts (`ExtractIdComponents(id, epoch, 0, 10, 10, 3)`), no longer compiles; drop the sequence argument. **Check shorter positional calls by hand**: `ExtractIdComponents(id, epoch, 0)`, `(id, epoch, 0, 5)` and `(id, epoch, 0, 5, 5)` still compile, but the 0 is now read as `workerIdBits`; most such calls throw `ArgumentException` because the bits no longer add up to 23, and a call whose shifted values happen to add up to 23 decodes with other bit counts. Search for `ExtractId` calls with a third positional argument before upgrading.
+- The `[Obsolete]` strategy overloads that took `sequence` are removed; call `ExtractIdComponents(id, strategy, timestampEpoch)` instead.
+- A generator keeps the epoch of its first ID: a later `NextId`, `NextIdAlphabetic` or `NextIdAlphanumeric` call with another `timestampEpoch` throws `ArgumentException` (`ParamName` `"timestampEpoch"`) and leaves the generator as it was. In 8.x the IDs of one generator could mix epochs and repeat each other.
+- A step back of the system clock of up to 5 ms is waited out instead of throwing; a larger step back still throws `InvalidOperationException`, whose message now gives how far the clock moved back.
+- The ID layout is unchanged: 41 timestamp bits and 23 bits for worker ID, datacenter ID and sequence, with no reserved sign bit. IDs from 8.x and 9.0 sort and decode the same way.
 
 ## Changes since 8.3.3
 
@@ -330,7 +349,8 @@ catch (InvalidOperationException ex)
 - **Sequence**: The first ID uses the sequence passed to the constructor (0 by default, validated against the sequence bits); further IDs in the same millisecond increment it, and each new millisecond starts again at 0
 - **Sequence Overflow**: When sequence exceeds maximum value within the same millisecond, the generator waits for the next millisecond (with `SpinWait`, which pauses, then yields the processor and sleeps, instead of a busy loop at 100% CPU while it holds the lock; a sleep can end a fraction of a millisecond after the clock has moved on)
 - **Epoch Range**: The time since `timestampEpoch` must fit the 41-bit timestamp field (0 to 2^41 - 1 ms, about 69.7 years); `NextId`, `NextIdAlphabetic` and `NextIdAlphanumeric` throw `ArgumentOutOfRangeException` for an epoch later than the current time or 2^41 ms or more before it. From 2^40 ms (about 34.8 years; with the default epoch, from November 2057) the timestamp reaches the sign bit, so the ID is negative; `ExtractIdComponents` reads the timestamp field unsigned, so it still decodes such an ID correctly
-- **Clock Drift**: Throws an `InvalidOperationException` if the system clock moves backwards to prevent duplicate IDs
+- **Clock Drift**: When the system clock moves back by up to 5 ms, `NextId` waits until it reaches the time of the previous ID again; when it moves back further, `NextId` throws an `InvalidOperationException` to prevent duplicate IDs
+- **Epoch per Generator**: The first ID fixes the generator's epoch; a later call with another `timestampEpoch` throws `ArgumentException` (`ParamName` `"timestampEpoch"`) and changes nothing
 - **Base Conversion**: Implements custom base-26 (alphabetic, `A` = 0) and base-36 (alphanumeric) conversion for string representations; a negative ID (its timestamp reaches the sign bit, see Epoch Range) is encoded as its unsigned 64-bit value, so it still uses only the alphabet and converts back to the same ID
 - **Component Extraction**: Provides methods to extract the original components from an ID
 - **Bit Allocation**: Supports both predefined strategies and customizable bit allocation between worker ID, datacenter ID, and sequence components

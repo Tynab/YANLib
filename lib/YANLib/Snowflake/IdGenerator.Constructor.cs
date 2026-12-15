@@ -13,6 +13,7 @@ public partial class IdGenerator
 
     private long _lastTimestamp = -1;
     private bool _hasGeneratedId;
+    private long _timestampEpoch;
     private readonly object _lock = new();
 
     private readonly int _workerIdShift;

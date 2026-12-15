@@ -1,5 +1,4 @@
 ﻿using System.Diagnostics;
-using System.Runtime.InteropServices;
 using static System.DateTimeOffset;
 
 namespace YANLib.Snowflake;
@@ -22,13 +21,18 @@ public partial class IdGenerator
 {
     #region Private
 
-    [DebuggerHidden]
-    [DebuggerStepThrough]
-    private static long GetCurrentTimestamp() => UtcNow.ToUnixTimeMilliseconds();
+    /// <summary>
+    /// The current time in Unix milliseconds. Tests replace it to move the clock back.
+    /// </summary>
+    internal Func<long> Clock { get; set; } = static () => UtcNow.ToUnixTimeMilliseconds();
 
     [DebuggerHidden]
     [DebuggerStepThrough]
-    private static long WaitForNextMillisecond(long lastTimestamp)
+    private long GetCurrentTimestamp() => Clock();
+
+    [DebuggerHidden]
+    [DebuggerStepThrough]
+    private long WaitForNextMillisecond(long lastTimestamp)
     {
         // SpinWait backs off (it pauses, then yields and sleeps) instead of burning a core at 100% while the lock is held; a sleep can end
         // a fraction of a millisecond after the clock has moved on
@@ -136,12 +140,20 @@ public partial class IdGenerator
     /// </param>
     /// <returns>
     /// A unique 64-bit ID. From 2^40 ms (about 34.8 years) after <paramref name="timestampEpoch"/> on, the timestamp reaches the sign bit
-    /// and the ID is negative; <see cref="ExtractIdComponents(long, long, long, int, int, int)"/> reads its timestamp correctly (unsigned).
+    /// and the ID is negative; <see cref="ExtractIdComponents(long, long, int, int, int)"/> reads its timestamp correctly (unsigned).
     /// </returns>
-    /// <exception cref="InvalidOperationException">Thrown when the system clock moves backwards (it derives from <see cref="Exception"/>, so existing <c>catch (Exception)</c> blocks still catch it).</exception>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown when the system clock has moved back more than 5 ms since the last ID. A smaller step back (for example a small NTP correction) is
+    /// waited out: the call returns once the clock is back at the time of the last ID (since 9.0; 8.x threw for any step back).
+    /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Thrown when <paramref name="timestampEpoch"/> is later than the current time, or 2^41 ms or more before it (8.3.3 returned a negative or
     /// wrapped ID instead). The failing call changes nothing: it uses up no sequence number.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// Thrown when <paramref name="timestampEpoch"/> differs from the epoch of the first ID this instance generated (since 9.0): IDs with two
+    /// epochs can collide, because the same timestamp field stands for two different times. Use one <see cref="IdGenerator"/> per epoch.
+    /// The failing call changes nothing.
     /// </exception>
     /// <remarks>
     /// The generated ID is composed of:
@@ -151,7 +163,7 @@ public partial class IdGenerator
     /// - Configurable bits for sequence number
     /// 
     /// This method is thread-safe and can generate multiple unique IDs per millisecond based on the sequence bit allocation.
-    /// The first ID uses the sequence passed to the constructor (0 by default).
+    /// The first ID uses the sequence passed to the constructor (0 by default). Every ID of an instance uses the epoch of its first ID.
     /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
@@ -159,11 +171,27 @@ public partial class IdGenerator
     {
         lock (_lock)
         {
+            if (_hasGeneratedId && timestampEpoch != _timestampEpoch)
+            {
+                throw new ArgumentException(
+                    $"This IdGenerator generates IDs with the epoch {_timestampEpoch}; an ID with the epoch {timestampEpoch} could equal one of them. Use another IdGenerator for another epoch.",
+                    nameof(timestampEpoch));
+            }
+
             var currentTimestamp = GetCurrentTimestamp();
 
             if (currentTimestamp < _lastTimestamp)
             {
-                throw new InvalidOperationException("Clock moved backwards. Refusing to generate ID for timestamp earlier than last timestamp.");
+                var backward = _lastTimestamp - currentTimestamp;
+
+                if (backward > MAX_CLOCK_BACKWARD_MILLISECONDS)
+                {
+                    throw new InvalidOperationException(
+                        $"Clock moved backwards by {backward} ms, more than the {MAX_CLOCK_BACKWARD_MILLISECONDS} ms that NextId waits out. Refusing to generate an ID that could repeat an earlier one.");
+                }
+
+                // a small step back: wait until the clock reaches the last timestamp again, then go on as for a call in that millisecond
+                currentTimestamp = WaitForNextMillisecond(_lastTimestamp - 1);
             }
 
             var sequence = Sequence;
@@ -197,6 +225,7 @@ public partial class IdGenerator
             // The first ID keeps the sequence passed to the constructor.
             Sequence = sequence;
             _hasGeneratedId = true;
+            _timestampEpoch = timestampEpoch;
             _lastTimestamp = currentTimestamp;
 
             return (timestamp << _timestampLeftShift) | (DatacenterId << _datacenterIdShift) | (WorkerId << _workerIdShift) | (sequence & MaxSequence);
@@ -216,7 +245,7 @@ public partial class IdGenerator
     /// This method generates a Snowflake ID and then converts it to a base-26 alphabetic string.
     /// The resulting string is more compact than the decimal representation of the ID.
     /// A negative ID (from 2^40 ms after <paramref name="timestampEpoch"/> on, see <see cref="NextId(long)"/>) is encoded as its unsigned 64-bit
-    /// value, so the string still contains only A-Z and <see cref="ExtractIdAlphabeticComponents(string, long, long, int, int, int)"/> reads the same 64-bit ID from it.
+    /// value, so the string still contains only A-Z and <see cref="ExtractIdAlphabeticComponents(string, long, int, int, int)"/> reads the same 64-bit ID from it.
     /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
@@ -235,7 +264,7 @@ public partial class IdGenerator
     /// This method generates a Snowflake ID and then converts it to a base-36 alphanumeric string.
     /// The resulting string is more compact than both the decimal and alphabetic representations of the ID.
     /// A negative ID (from 2^40 ms after <paramref name="timestampEpoch"/> on, see <see cref="NextId(long)"/>) is encoded as its unsigned 64-bit
-    /// value, so the string still contains only 0-9 and A-Z and <see cref="ExtractIdAlphanumericComponents(string, long, long, int, int, int)"/> reads the same 64-bit ID from it.
+    /// value, so the string still contains only 0-9 and A-Z and <see cref="ExtractIdAlphanumericComponents(string, long, int, int, int)"/> reads the same 64-bit ID from it.
     /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
@@ -246,7 +275,6 @@ public partial class IdGenerator
     /// </summary>
     /// <param name="id">The Snowflake ID to extract components from.</param>
     /// <param name="timestampEpoch">The epoch timestamp in milliseconds. Defaults to <see cref="TIMESTAMP_EPOCH"/>.</param>
-    /// <param name="sequence">Ignored; kept for compatibility. Earlier versions subtracted it, in milliseconds, from the extracted timestamp.</param>
     /// <param name="workerIdBits">The number of bits allocated for the worker ID. Defaults to 5.</param>
     /// <param name="datacenterIdBits">The number of bits allocated for the datacenter ID. Defaults to 5.</param>
     /// <param name="sequenceBits">The number of bits allocated for the sequence. Defaults to 13.</param>
@@ -256,13 +284,14 @@ public partial class IdGenerator
     /// This method reverses the ID generation process to extract the original components.
     /// The timestamp is converted to a UTC <see cref="DateTime"/> for easier use.
     /// The bit allocations must match those used to generate the ID for correct extraction.
+    /// Since 9.0 this overload has no <c>sequence</c> parameter (8.x had an ignored one after <paramref name="timestampEpoch"/>): recompile, and remove a
+    /// <c>sequence</c> argument, because a positional third argument is now <paramref name="workerIdBits"/>.
     /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
     public static (DateTime Timestamp, long WorkerId, long DatacenterId) ExtractIdComponents(
         long id,
         long timestampEpoch = TIMESTAMP_EPOCH,
-        long sequence = default,
         int workerIdBits = DEFAULT_WORKER_ID_BITS,
         int datacenterIdBits = DEFAULT_DATACENTER_ID_BITS,
         int sequenceBits = DEFAULT_SEQUENCE_BITS
@@ -320,41 +349,15 @@ public partial class IdGenerator
     {
         var (workerIdBits, datacenterIdBits, sequenceBits) = GetBitAllocationForStrategy(strategy);
 
-        return ExtractIdComponents(id, timestampEpoch, default, workerIdBits, datacenterIdBits, sequenceBits);
+        return ExtractIdComponents(id, timestampEpoch, workerIdBits, datacenterIdBits, sequenceBits);
     }
 
-    /// <summary>
-    /// Extracts the timestamp, worker ID, and datacenter ID components from a Snowflake ID using a predefined bit allocation strategy.
-    /// Obsolete: the <paramref name="sequence"/> argument is ignored; use <see cref="ExtractIdComponents(long, BitAllocationStrategy, long)"/>.
-    /// </summary>
-    /// <param name="id">The Snowflake ID to extract components from.</param>
-    /// <param name="strategy">The bit allocation strategy used when generating the ID.</param>
-    /// <param name="timestampEpoch">The epoch timestamp in milliseconds. Defaults to <see cref="TIMESTAMP_EPOCH"/>.</param>
-    /// <param name="sequence">
-    /// Ignored; kept for compatibility. Earlier versions subtracted it, in milliseconds, from the extracted timestamp. Since 8.4.0 this overload
-    /// is obsolete and is chosen only when <paramref name="sequence"/> is passed; leave it out to call the overload without it.
-    /// </param>
-    /// <returns>A tuple containing the timestamp as a <see cref="DateTime"/>, worker ID, and datacenter ID.</returns>
-    /// <remarks>
-    /// The result is that of <see cref="ExtractIdComponents(long, BitAllocationStrategy, long)"/>. <paramref name="timestampEpoch"/> is still
-    /// optional for a call that names <paramref name="sequence"/> (<c>ExtractIdComponents(id, strategy, sequence: 0)</c>).
-    /// </remarks>
-    [DebuggerHidden]
-    [DebuggerStepThrough]
-    [Obsolete("The sequence argument is ignored. Leave it out to call ExtractIdComponents(long, BitAllocationStrategy, long).")]
-    public static (DateTime Timestamp, long WorkerId, long DatacenterId) ExtractIdComponents(
-        long id,
-        BitAllocationStrategy strategy,
-        [Optional, DefaultParameterValue(TIMESTAMP_EPOCH)] long timestampEpoch,
-        long sequence
-    ) => ExtractIdComponents(id, strategy, timestampEpoch);
 
     /// <summary>
     /// Extracts the timestamp, worker ID, and datacenter ID components from a base-26 alphabetic Snowflake ID.
     /// </summary>
     /// <param name="id">The base-26 alphabetic Snowflake ID to extract components from.</param>
     /// <param name="timestampEpoch">The epoch timestamp in milliseconds. Defaults to <see cref="TIMESTAMP_EPOCH"/>.</param>
-    /// <param name="sequence">Ignored; kept for compatibility. Earlier versions subtracted it, in milliseconds, from the extracted timestamp.</param>
     /// <param name="workerIdBits">The number of bits allocated for the worker ID. Defaults to 5.</param>
     /// <param name="datacenterIdBits">The number of bits allocated for the datacenter ID. Defaults to 5.</param>
     /// <param name="sequenceBits">The number of bits allocated for the sequence. Defaults to 13.</param>
@@ -364,17 +367,18 @@ public partial class IdGenerator
     /// <remarks>
     /// This method first converts the alphabetic ID to its numeric form and then extracts the components.
     /// The bit allocations must match those used to generate the ID for correct extraction.
+    /// Since 9.0 this overload has no <c>sequence</c> parameter (8.x had an ignored one after <paramref name="timestampEpoch"/>): recompile, and remove a
+    /// <c>sequence</c> argument, because a positional third argument is now <paramref name="workerIdBits"/>.
     /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
     public static (DateTime Timestamp, long WorkerId, long DatacenterId) ExtractIdAlphabeticComponents(
         string id,
         long timestampEpoch = TIMESTAMP_EPOCH,
-        long sequence = default,
         int workerIdBits = DEFAULT_WORKER_ID_BITS,
         int datacenterIdBits = DEFAULT_DATACENTER_ID_BITS,
         int sequenceBits = DEFAULT_SEQUENCE_BITS
-    ) => ExtractIdComponents(FromBaseAlphabetic(id, nameof(id)), timestampEpoch, sequence, workerIdBits, datacenterIdBits, sequenceBits);
+    ) => ExtractIdComponents(FromBaseAlphabetic(id, nameof(id)), timestampEpoch, workerIdBits, datacenterIdBits, sequenceBits);
 
     /// <summary>
     /// Extracts the timestamp, worker ID, and datacenter ID components from a base-26 alphabetic Snowflake ID using a predefined bit allocation strategy.
@@ -395,43 +399,15 @@ public partial class IdGenerator
     {
         var (workerIdBits, datacenterIdBits, sequenceBits) = GetBitAllocationForStrategy(strategy);
 
-        return ExtractIdAlphabeticComponents(id, timestampEpoch, default, workerIdBits, datacenterIdBits, sequenceBits);
+        return ExtractIdAlphabeticComponents(id, timestampEpoch, workerIdBits, datacenterIdBits, sequenceBits);
     }
 
-    /// <summary>
-    /// Extracts the timestamp, worker ID, and datacenter ID components from a base-26 alphabetic Snowflake ID using a predefined bit allocation strategy.
-    /// Obsolete: the <paramref name="sequence"/> argument is ignored; use <see cref="ExtractIdAlphabeticComponents(string, BitAllocationStrategy, long)"/>.
-    /// </summary>
-    /// <param name="id">The base-26 alphabetic Snowflake ID to extract components from.</param>
-    /// <param name="strategy">The bit allocation strategy used when generating the ID.</param>
-    /// <param name="timestampEpoch">The epoch timestamp in milliseconds. Defaults to <see cref="TIMESTAMP_EPOCH"/>.</param>
-    /// <param name="sequence">
-    /// Ignored; kept for compatibility. Earlier versions subtracted it, in milliseconds, from the extracted timestamp. Since 8.4.0 this overload
-    /// is obsolete and is chosen only when <paramref name="sequence"/> is passed; leave it out to call the overload without it.
-    /// </param>
-    /// <returns>A tuple containing the timestamp as a <see cref="DateTime"/>, worker ID, and datacenter ID.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="id"/> is <c>null</c>.</exception>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="id"/> is empty, contains a character other than A-Z (lower-case letters are rejected), or is larger than a 64-bit value.</exception>
-    /// <remarks>
-    /// The result is that of <see cref="ExtractIdAlphabeticComponents(string, BitAllocationStrategy, long)"/>. <paramref name="timestampEpoch"/> is still
-    /// optional for a call that names <paramref name="sequence"/> (<c>ExtractIdAlphabeticComponents(id, strategy, sequence: 0)</c>).
-    /// </remarks>
-    [DebuggerHidden]
-    [DebuggerStepThrough]
-    [Obsolete("The sequence argument is ignored. Leave it out to call ExtractIdAlphabeticComponents(string, BitAllocationStrategy, long).")]
-    public static (DateTime Timestamp, long WorkerId, long DatacenterId) ExtractIdAlphabeticComponents(
-        string id,
-        BitAllocationStrategy strategy,
-        [Optional, DefaultParameterValue(TIMESTAMP_EPOCH)] long timestampEpoch,
-        long sequence
-    ) => ExtractIdAlphabeticComponents(id, strategy, timestampEpoch);
 
     /// <summary>
     /// Extracts the timestamp, worker ID, and datacenter ID components from a base-36 alphanumeric Snowflake ID.
     /// </summary>
     /// <param name="id">The base-36 alphanumeric Snowflake ID to extract components from.</param>
     /// <param name="timestampEpoch">The epoch timestamp in milliseconds. Defaults to <see cref="TIMESTAMP_EPOCH"/>.</param>
-    /// <param name="sequence">Ignored; kept for compatibility. Earlier versions subtracted it, in milliseconds, from the extracted timestamp.</param>
     /// <param name="workerIdBits">The number of bits allocated for the worker ID. Defaults to 5.</param>
     /// <param name="datacenterIdBits">The number of bits allocated for the datacenter ID. Defaults to 5.</param>
     /// <param name="sequenceBits">The number of bits allocated for the sequence. Defaults to 13.</param>
@@ -441,17 +417,18 @@ public partial class IdGenerator
     /// <remarks>
     /// This method first converts the alphanumeric ID to its numeric form and then extracts the components.
     /// The bit allocations must match those used to generate the ID for correct extraction.
+    /// Since 9.0 this overload has no <c>sequence</c> parameter (8.x had an ignored one after <paramref name="timestampEpoch"/>): recompile, and remove a
+    /// <c>sequence</c> argument, because a positional third argument is now <paramref name="workerIdBits"/>.
     /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
     public static (DateTime Timestamp, long WorkerId, long DatacenterId) ExtractIdAlphanumericComponents(
         string id,
         long timestampEpoch = TIMESTAMP_EPOCH,
-        long sequence = default,
         int workerIdBits = DEFAULT_WORKER_ID_BITS,
         int datacenterIdBits = DEFAULT_DATACENTER_ID_BITS,
         int sequenceBits = DEFAULT_SEQUENCE_BITS
-    ) => ExtractIdComponents(FromBaseAlphanumeric(id, nameof(id)), timestampEpoch, sequence, workerIdBits, datacenterIdBits, sequenceBits);
+    ) => ExtractIdComponents(FromBaseAlphanumeric(id, nameof(id)), timestampEpoch, workerIdBits, datacenterIdBits, sequenceBits);
 
     /// <summary>
     /// Extracts the timestamp, worker ID, and datacenter ID components from a base-36 alphanumeric Snowflake ID using a predefined bit allocation strategy.
@@ -472,34 +449,7 @@ public partial class IdGenerator
     {
         var (workerIdBits, datacenterIdBits, sequenceBits) = GetBitAllocationForStrategy(strategy);
 
-        return ExtractIdAlphanumericComponents(id, timestampEpoch, default, workerIdBits, datacenterIdBits, sequenceBits);
+        return ExtractIdAlphanumericComponents(id, timestampEpoch, workerIdBits, datacenterIdBits, sequenceBits);
     }
 
-    /// <summary>
-    /// Extracts the timestamp, worker ID, and datacenter ID components from a base-36 alphanumeric Snowflake ID using a predefined bit allocation strategy.
-    /// Obsolete: the <paramref name="sequence"/> argument is ignored; use <see cref="ExtractIdAlphanumericComponents(string, BitAllocationStrategy, long)"/>.
-    /// </summary>
-    /// <param name="id">The base-36 alphanumeric Snowflake ID to extract components from.</param>
-    /// <param name="strategy">The bit allocation strategy used when generating the ID.</param>
-    /// <param name="timestampEpoch">The epoch timestamp in milliseconds. Defaults to <see cref="TIMESTAMP_EPOCH"/>.</param>
-    /// <param name="sequence">
-    /// Ignored; kept for compatibility. Earlier versions subtracted it, in milliseconds, from the extracted timestamp. Since 8.4.0 this overload
-    /// is obsolete and is chosen only when <paramref name="sequence"/> is passed; leave it out to call the overload without it.
-    /// </param>
-    /// <returns>A tuple containing the timestamp as a <see cref="DateTime"/>, worker ID, and datacenter ID.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="id"/> is <c>null</c>.</exception>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="id"/> is empty, contains a character other than 0-9 and A-Z (lower-case letters are rejected), or is larger than a 64-bit value.</exception>
-    /// <remarks>
-    /// The result is that of <see cref="ExtractIdAlphanumericComponents(string, BitAllocationStrategy, long)"/>. <paramref name="timestampEpoch"/> is still
-    /// optional for a call that names <paramref name="sequence"/> (<c>ExtractIdAlphanumericComponents(id, strategy, sequence: 0)</c>).
-    /// </remarks>
-    [DebuggerHidden]
-    [DebuggerStepThrough]
-    [Obsolete("The sequence argument is ignored. Leave it out to call ExtractIdAlphanumericComponents(string, BitAllocationStrategy, long).")]
-    public static (DateTime Timestamp, long WorkerId, long DatacenterId) ExtractIdAlphanumericComponents(
-        string id,
-        BitAllocationStrategy strategy,
-        [Optional, DefaultParameterValue(TIMESTAMP_EPOCH)] long timestampEpoch,
-        long sequence
-    ) => ExtractIdAlphanumericComponents(id, strategy, timestampEpoch);
 }

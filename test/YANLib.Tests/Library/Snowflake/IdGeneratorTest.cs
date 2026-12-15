@@ -247,15 +247,14 @@ public partial class IdGeneratorTest
     }
 
     [Fact]
-    public void ExtractIdComponents_WithSequence_ReturnsCorrectComponents()
+    public void ExtractIdComponents_WithExplicitEpoch_ReturnsCorrectComponents()
     {
         // Arrange
         var idGenerator = new IdGenerator(5, 10);
         var id = idGenerator.NextId();
-        var sequence = 42L;
 
         // Act
-        var (_, WorkerId, DatacenterId) = IdGenerator.ExtractIdComponents(id, IdGenerator.TIMESTAMP_EPOCH, sequence);
+        var (_, WorkerId, DatacenterId) = IdGenerator.ExtractIdComponents(id, IdGenerator.TIMESTAMP_EPOCH);
 
         // Assert
         Assert.Equal(5, WorkerId);
@@ -300,15 +299,14 @@ public partial class IdGeneratorTest
     }
 
     [Fact]
-    public void ExtractIdAlphabeticComponents_WithSequence_ReturnsCorrectComponents()
+    public void ExtractIdAlphabeticComponents_WithExplicitEpoch_ReturnsCorrectComponents()
     {
         // Arrange
         var idGenerator = new IdGenerator(5, 10);
         var id = idGenerator.NextIdAlphabetic();
-        var sequence = 42L;
 
         // Act
-        var (_, WorkerId, DatacenterId) = IdGenerator.ExtractIdAlphabeticComponents(id, IdGenerator.TIMESTAMP_EPOCH, sequence);
+        var (_, WorkerId, DatacenterId) = IdGenerator.ExtractIdAlphabeticComponents(id, IdGenerator.TIMESTAMP_EPOCH);
 
         // Assert
         Assert.Equal(5, WorkerId);
@@ -353,15 +351,14 @@ public partial class IdGeneratorTest
     }
 
     [Fact]
-    public void ExtractIdAlphanumericComponents_WithSequence_ReturnsCorrectComponents()
+    public void ExtractIdAlphanumericComponents_WithExplicitEpoch_ReturnsCorrectComponents()
     {
         // Arrange
         var idGenerator = new IdGenerator(5, 10);
         var id = idGenerator.NextIdAlphanumeric();
-        var sequence = 42L;
 
         // Act
-        var (_, WorkerId, DatacenterId) = IdGenerator.ExtractIdAlphanumericComponents(id, IdGenerator.TIMESTAMP_EPOCH, sequence);
+        var (_, WorkerId, DatacenterId) = IdGenerator.ExtractIdAlphanumericComponents(id, IdGenerator.TIMESTAMP_EPOCH);
 
         // Assert
         Assert.Equal(5, WorkerId);
@@ -612,7 +609,7 @@ public partial class IdGeneratorTest
         var id = idGenerator.NextId();
 
         // Act
-        var (Timestamp, WorkerId, DatacenterId) = IdGenerator.ExtractIdComponents(id, IdGenerator.TIMESTAMP_EPOCH, 0, 10, 10, 3);
+        var (Timestamp, WorkerId, DatacenterId) = IdGenerator.ExtractIdComponents(id, IdGenerator.TIMESTAMP_EPOCH, 10, 10, 3);
 
         // Assert
         Assert.Equal(100, WorkerId);
@@ -643,7 +640,7 @@ public partial class IdGeneratorTest
         var id = idGenerator.NextIdAlphabetic();
 
         // Act
-        var (Timestamp, WorkerId, DatacenterId) = IdGenerator.ExtractIdAlphabeticComponents(id, IdGenerator.TIMESTAMP_EPOCH, 0, 10, 10, 3);
+        var (Timestamp, WorkerId, DatacenterId) = IdGenerator.ExtractIdAlphabeticComponents(id, IdGenerator.TIMESTAMP_EPOCH, 10, 10, 3);
 
         // Assert
         Assert.Equal(100, WorkerId);
@@ -659,7 +656,7 @@ public partial class IdGeneratorTest
         var id = idGenerator.NextIdAlphanumeric();
 
         // Act
-        var (Timestamp, WorkerId, DatacenterId) = IdGenerator.ExtractIdAlphanumericComponents(id, IdGenerator.TIMESTAMP_EPOCH, 0, 10, 10, 3);
+        var (Timestamp, WorkerId, DatacenterId) = IdGenerator.ExtractIdAlphanumericComponents(id, IdGenerator.TIMESTAMP_EPOCH, 10, 10, 3);
 
         // Assert
         Assert.Equal(100, WorkerId);
@@ -679,7 +676,7 @@ public partial class IdGeneratorTest
 
         // Act
         var id = idGenerator.NextId();
-        var (_, WorkerId, DatacenterId) = IdGenerator.ExtractIdComponents(id, IdGenerator.TIMESTAMP_EPOCH, 0, 10, 10, 3);
+        var (_, WorkerId, DatacenterId) = IdGenerator.ExtractIdComponents(id, IdGenerator.TIMESTAMP_EPOCH, 10, 10, 3);
 
         // Assert
         Assert.Equal(100, WorkerId);
@@ -713,7 +710,7 @@ public partial class IdGeneratorTest
 
         // Act
         var id = idGenerator.NextId();
-        var (_, WorkerId, DatacenterId) = IdGenerator.ExtractIdComponents(id, IdGenerator.TIMESTAMP_EPOCH, 0, 10, 10, 3);
+        var (_, WorkerId, DatacenterId) = IdGenerator.ExtractIdComponents(id, IdGenerator.TIMESTAMP_EPOCH, 10, 10, 3);
 
         // Assert
         Assert.Equal(1023, WorkerId);
@@ -926,49 +923,36 @@ public partial class IdGeneratorTest
     }
 
     [Fact]
-    public void ExtractComponents_StrategyOverloadsWithSequence_AreObsoleteWarnings()
+    public void ExtractComponents_StrategyOverloadsWithSequence_AreRemoved()
     {
-        // Arrange (8.4.0: the strategy overloads that take the ignored sequence are obsolete, and their sequence is required, so that a
-        // call without it binds to the new overload; timestampEpoch keeps its default for calls that name sequence)
+        // Arrange (9.0.0 removes the obsolete overloads that took the ignored sequence)
         var oldOverloads = new[]
         {
             typeof(IdGenerator).GetMethod(nameof(IdGenerator.ExtractIdComponents), [typeof(long), typeof(BitAllocationStrategy), typeof(long), typeof(long)]),
             typeof(IdGenerator).GetMethod(nameof(IdGenerator.ExtractIdAlphabeticComponents), [typeof(string), typeof(BitAllocationStrategy), typeof(long), typeof(long)]),
-            typeof(IdGenerator).GetMethod(nameof(IdGenerator.ExtractIdAlphanumericComponents), [typeof(string), typeof(BitAllocationStrategy), typeof(long), typeof(long)])
+            typeof(IdGenerator).GetMethod(nameof(IdGenerator.ExtractIdAlphanumericComponents), [typeof(string), typeof(BitAllocationStrategy), typeof(long), typeof(long)]),
+            typeof(IdGenerator).GetMethod(nameof(IdGenerator.ExtractIdComponents), [typeof(long), typeof(long), typeof(long), typeof(int), typeof(int), typeof(int)]),
+            typeof(IdGenerator).GetMethod(nameof(IdGenerator.ExtractIdAlphabeticComponents), [typeof(string), typeof(long), typeof(long), typeof(int), typeof(int), typeof(int)]),
+            typeof(IdGenerator).GetMethod(nameof(IdGenerator.ExtractIdAlphanumericComponents), [typeof(string), typeof(long), typeof(long), typeof(int), typeof(int), typeof(int)])
         };
 
         var newOverloads = new[]
         {
             typeof(IdGenerator).GetMethod(nameof(IdGenerator.ExtractIdComponents), [typeof(long), typeof(BitAllocationStrategy), typeof(long)]),
             typeof(IdGenerator).GetMethod(nameof(IdGenerator.ExtractIdAlphabeticComponents), [typeof(string), typeof(BitAllocationStrategy), typeof(long)]),
-            typeof(IdGenerator).GetMethod(nameof(IdGenerator.ExtractIdAlphanumericComponents), [typeof(string), typeof(BitAllocationStrategy), typeof(long)])
+            typeof(IdGenerator).GetMethod(nameof(IdGenerator.ExtractIdAlphanumericComponents), [typeof(string), typeof(BitAllocationStrategy), typeof(long)]),
+            typeof(IdGenerator).GetMethod(nameof(IdGenerator.ExtractIdComponents), [typeof(long), typeof(long), typeof(int), typeof(int), typeof(int)]),
+            typeof(IdGenerator).GetMethod(nameof(IdGenerator.ExtractIdAlphabeticComponents), [typeof(string), typeof(long), typeof(int), typeof(int), typeof(int)]),
+            typeof(IdGenerator).GetMethod(nameof(IdGenerator.ExtractIdAlphanumericComponents), [typeof(string), typeof(long), typeof(int), typeof(int), typeof(int)])
         };
 
         // Assert
-        Assert.All(oldOverloads, static method =>
-        {
-            Assert.NotNull(method);
-
-            var obsolete = Assert.Single(method.GetCustomAttributes(typeof(ObsoleteAttribute), false).Cast<ObsoleteAttribute>());
-            var parameters = method.GetParameters();
-
-            Assert.False(obsolete.IsError);
-            Assert.Contains("sequence argument is ignored", obsolete.Message);
-            Assert.True(parameters[2].IsOptional);
-            Assert.Equal(IdGenerator.TIMESTAMP_EPOCH, parameters[2].DefaultValue);
-            Assert.False(parameters[3].IsOptional);
-        });
-
-        Assert.All(newOverloads, static method =>
-        {
-            Assert.NotNull(method);
-            Assert.Empty(method.GetCustomAttributes(typeof(ObsoleteAttribute), false));
-            Assert.Equal(IdGenerator.TIMESTAMP_EPOCH, method.GetParameters()[2].DefaultValue);
-        });
+        Assert.All(oldOverloads, Assert.Null);
+        Assert.All(newOverloads, Assert.NotNull);
     }
 
     [Fact]
-    public void ExtractComponents_StrategyWithoutSequence_MatchesObsoleteOverload()
+    public void ExtractComponents_Strategy_ReturnsWorkerAndDatacenter()
     {
         // Arrange
         var idGenerator = new IdGenerator(100, 200, 0, BitAllocationStrategy.MoreDistributed);
@@ -981,16 +965,8 @@ public partial class IdGeneratorTest
         var numeric = IdGenerator.ExtractIdComponents(id, BitAllocationStrategy.MoreDistributed, epoch);
         var letters = IdGenerator.ExtractIdAlphabeticComponents(alphabetic, BitAllocationStrategy.MoreDistributed);
         var mixed = IdGenerator.ExtractIdAlphanumericComponents(alphanumeric, strategy: BitAllocationStrategy.MoreDistributed, timestampEpoch: epoch);
-#pragma warning disable CS0618 // the obsolete overloads still return the same components and ignore the sequence
-        var numericOld = IdGenerator.ExtractIdComponents(id, BitAllocationStrategy.MoreDistributed, epoch, 12345);
-        var lettersOld = IdGenerator.ExtractIdAlphabeticComponents(alphabetic, BitAllocationStrategy.MoreDistributed, sequence: 7);
-        var mixedOld = IdGenerator.ExtractIdAlphanumericComponents(alphanumeric, BitAllocationStrategy.MoreDistributed, sequence: 7, timestampEpoch: epoch);
-#pragma warning restore CS0618
 
         // Assert
-        Assert.Equal(numeric, numericOld);
-        Assert.Equal(letters, lettersOld);
-        Assert.Equal(mixed, mixedOld);
         Assert.Equal((100L, 200L), (numeric.WorkerId, numeric.DatacenterId));
         Assert.Equal((100L, 200L), (letters.WorkerId, letters.DatacenterId));
         Assert.Equal((100L, 200L), (mixed.WorkerId, mixed.DatacenterId));
@@ -1172,20 +1148,19 @@ public partial class IdGeneratorTest
     }
 
     [Fact]
-    public void ExtractIdComponents_WithSequenceArgument_DoesNotShiftTimestamp()
+    public void ExtractIdComponents_CustomBits_ThirdArgumentIsWorkerIdBits()
     {
         // Arrange
-        var idGenerator = new IdGenerator(5, 10);
+        var idGenerator = new IdGenerator(3, 4, 0, 10, 10, 3);
         var id = idGenerator.NextId();
 
         // Act
-        var (withoutSequence, _, _) = IdGenerator.ExtractIdComponents(id);
-        var (withSequence, _, _) = IdGenerator.ExtractIdComponents(id, IdGenerator.TIMESTAMP_EPOCH, 42);
-        var (alphabetic, _, _) = IdGenerator.ExtractIdAlphabeticComponents(idGenerator.NextIdAlphabetic(), IdGenerator.TIMESTAMP_EPOCH, 42);
+        var (timestamp, workerId, datacenterId) = IdGenerator.ExtractIdComponents(id, IdGenerator.TIMESTAMP_EPOCH, 10, 10, 3);
+        var (defaultLayout, _, _) = IdGenerator.ExtractIdComponents(new IdGenerator(3, 4).NextId());
 
         // Assert
-        Assert.Equal(withoutSequence, withSequence);
-        Assert.InRange(alphabetic, withoutSequence, DateTime.UtcNow);
+        Assert.Equal((3L, 4L), (workerId, datacenterId));
+        Assert.InRange(timestamp, defaultLayout.AddSeconds(-5), DateTime.UtcNow.AddSeconds(1));
     }
 
     [Fact]
@@ -1352,7 +1327,7 @@ public partial class IdGeneratorTest
         var last = lastTimestamp.GetValue(idGenerator);
         var sequence = idGenerator.Sequence;
 
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => idGenerator.NextIdAlphanumeric(future));
+        _ = Assert.ThrowsAny<ArgumentException>(() => idGenerator.NextIdAlphanumeric(future));
 
         Assert.Equal(last, lastTimestamp.GetValue(idGenerator));
         Assert.Equal(sequence, idGenerator.Sequence);
@@ -1446,6 +1421,72 @@ public partial class IdGeneratorTest
 
         Assert.NotNull(lastTimestamp);
         lastTimestamp.SetValue(idGenerator, DateTimeOffset.UtcNow.AddDays(1).ToUnixTimeMilliseconds());
+
+        // Act & Assert
+        var exception = Assert.Throws<InvalidOperationException>(() => idGenerator.NextId());
+
+        Assert.Contains("Clock moved backwards", exception.Message);
+    }
+
+    [Fact]
+    public void NextId_DifferentEpochAfterFirstId_ThrowsArgumentException()
+    {
+        // Arrange
+        var idGenerator = new IdGenerator(1, 1);
+        var first = idGenerator.NextId();
+
+        // Act
+        var exception = Assert.Throws<ArgumentException>(() => idGenerator.NextId(IdGenerator.TIMESTAMP_EPOCH + 1));
+        var second = idGenerator.NextId();
+
+        // Assert
+        Assert.Equal("timestampEpoch", exception.ParamName);
+        Assert.True(second > first);
+    }
+
+    [Fact]
+    public void NextId_SameCustomEpoch_KeepsWorking()
+    {
+        // Arrange
+        const long epoch = 1_600_000_000_000;
+        var idGenerator = new IdGenerator(1, 1);
+
+        // Act
+        var first = idGenerator.NextId(epoch);
+        var second = idGenerator.NextId(epoch);
+
+        // Assert
+        Assert.True(second > first);
+    }
+
+    [Fact]
+    public void NextId_ClockMovedBackWithinTolerance_WaitsAndReturnsLargerId()
+    {
+        // Arrange
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var calls = 0;
+        var idGenerator = new IdGenerator(1, 1) { Clock = () => now };
+        var first = idGenerator.NextId();
+
+        idGenerator.Clock = () => ++calls < 3 ? now - 3 : now + 1;
+
+        // Act
+        var second = idGenerator.NextId();
+
+        // Assert
+        Assert.True(second > first);
+        Assert.True(calls >= 3);
+    }
+
+    [Fact]
+    public void NextId_ClockMovedBackBeyondTolerance_ThrowsInvalidOperationException()
+    {
+        // Arrange
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var idGenerator = new IdGenerator(1, 1) { Clock = () => now };
+
+        _ = idGenerator.NextId();
+        idGenerator.Clock = () => now - 6;
 
         // Act & Assert
         var exception = Assert.Throws<InvalidOperationException>(() => idGenerator.NextId());
