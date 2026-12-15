@@ -477,18 +477,17 @@ public partial class YANMathTest
     [Fact]
     public void Average_DecimalOverflowThenFailedConversion_KeepsDoubleFallback_Math()
     {
-        // pin: a value without a decimal equivalent (NaN) still sends the object path to the 8.3.3 double average, also after an overflow
+        // pin: a value without a decimal equivalent (NaN) still sends the object path to the 8.3.3 double average, also after an overflow;
+        // its NaN result throws ArgumentOutOfRangeException for a decimal result since 9.0 (8.x: 0)
         // Arrange
         const decimal max = decimal.MaxValue;
 
         // Act
-        var nanLast = YANMath.Average<decimal>(new object?[] { max, max, double.NaN });
-        var nanFirst = YANMath.Average<decimal>(new object?[] { double.NaN, max, max });
         var convertible = YANMath.Average<decimal>(new object?[] { max, max, 1e20 });
 
         // Assert (a double that converts to decimal after the overflow keeps the exact path: (2 * max + 1e20) / 3)
-        Assert.Equal(0m, nanLast);
-        Assert.Equal(0m, nanFirst);
+        _ = Assert.Throws<ArgumentOutOfRangeException>(static () => YANMath.Average<decimal>(new object?[] { max, max, double.NaN }));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(static () => YANMath.Average<decimal>(new object?[] { double.NaN, max, max }));
         Assert.Equal(52818775042842891729029300223m, convertible);
     }
 
@@ -515,8 +514,8 @@ public partial class YANMathTest
         var boxedResult = YANMath.Average<decimal>(boxed);
         var nonGenericResult = ((System.Collections.IEnumerable)nonGeneric).Average<decimal>();
         var integerResult = YANMath.Average<long>(integer);
-        var nanResult = YANMath.Average<decimal>(nanAfterOverflow);
-        var nanFirstResult = YANMath.Average<decimal>(nanFirst);
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => YANMath.Average<decimal>(nanAfterOverflow));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => YANMath.Average<decimal>(nanFirst));
 
         // Assert
         Assert.Equal((2m, 2), (plainResult, plain.Enumerations));
@@ -526,17 +525,19 @@ public partial class YANMathTest
         Assert.Equal((typedResult, 3), (nonGenericResult, nonGeneric.Enumerations));
         Assert.Equal(boxedResult, typedResult);
         Assert.Equal((1L, 3), (integerResult, integer.Enumerations));
-        Assert.Equal((0m, 4), (nanResult, nanAfterOverflow.Enumerations));
-        Assert.Equal((0m, 3), (nanFirstResult, nanFirst.Enumerations));
+        Assert.Equal(4, nanAfterOverflow.Enumerations);
+        Assert.Equal(3, nanFirst.Enumerations);
     }
 
     [Fact]
     public void Sum_DecimalPassFails_EnumeratesSequenceThreeTimes_Math()
     {
-        // pin of the documented counts: with an integer or decimal result, a failed decimal pass (an object element without a decimal value,
-        // an overflow) is followed by the double pass that gives the result, as in 8.3.3, so an iterator source is started three times (8.3.3:
-        // twice); an Average over only nulls takes the same three passes, also in the typed overloads with any nullable integer or decimal
-        // result; with a double result both start it twice, and an Average with a float result too
+        // pin of the documented counts: with an integer or decimal result, a failed decimal pass is followed by a third pass: the double pass
+        // after an object element without a decimal value, as in 8.3.3, and the exact pass after an overflow (since 9.0), so an iterator
+        // source is started three times (8.3.3: twice) before the result, or the exception for a result that does not fit (since 9.0: NaN
+        // throws ArgumentOutOfRangeException, infinity and an out-of-range sum OverflowException; 8.x returned default); an Average over only
+        // nulls takes the same three passes, also in the typed overloads with any nullable integer or decimal result; with a double result both
+        // start it twice, and an Average with a float result too
         // Arrange
         const decimal max = decimal.MaxValue;
         var nan = new CountingSequence<object?>(1, double.NaN, 2);
@@ -555,13 +556,13 @@ public partial class YANMathTest
         var doubleAllNull = new CountingSequence<object?>(null, null);
 
         // Act
-        var nanResult = YANMath.Sum<int>(nan);
-        var infinityResult = YANMath.Sum<decimal?>(infinity);
-        var outOfRangeResult = YANMath.Sum<long>(outOfRange);
-        var nonGenericResult = ((System.Collections.IEnumerable)nonGeneric).Sum<long>();
-        var boxedOverflowResult = YANMath.Sum<decimal>(boxedOverflow);
-        var typedOverflowResult = YANMath.Sum<decimal>(typedOverflow);
-        var nullableOverflowResult = YANMath.Sum<decimal?>(nullableOverflow);
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => YANMath.Sum<int>(nan));
+        _ = Assert.Throws<OverflowException>(() => YANMath.Sum<decimal?>(infinity));
+        _ = Assert.Throws<OverflowException>(() => YANMath.Sum<long>(outOfRange));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => ((System.Collections.IEnumerable)nonGeneric).Sum<long>());
+        _ = Assert.Throws<OverflowException>(() => YANMath.Sum<decimal>(boxedOverflow));
+        _ = Assert.Throws<OverflowException>(() => YANMath.Sum<decimal>(typedOverflow));
+        _ = Assert.Throws<OverflowException>(() => YANMath.Sum<decimal?>(nullableOverflow));
         var doubleSumResult = YANMath.Sum<double>(doubleSum);
         var allNullResult = YANMath.Average<decimal>(allNull);
         var typedAllNullResult = YANMath.Average<int?>(typedAllNull);
@@ -571,13 +572,13 @@ public partial class YANMathTest
         var doubleAllNullResult = YANMath.Average<double>(doubleAllNull);
 
         // Assert
-        Assert.Equal((0, 3), (nanResult, nan.Enumerations));
-        Assert.Equal(((decimal?)null, 3), (infinityResult, infinity.Enumerations));
-        Assert.Equal((0L, 3), (outOfRangeResult, outOfRange.Enumerations));
-        Assert.Equal((0L, 3), (nonGenericResult, nonGeneric.Enumerations));
-        Assert.Equal((0m, 3), (boxedOverflowResult, boxedOverflow.Enumerations));
-        Assert.Equal((0m, 3), (typedOverflowResult, typedOverflow.Enumerations));
-        Assert.Equal(((decimal?)null, 3), (nullableOverflowResult, nullableOverflow.Enumerations));
+        Assert.Equal(3, nan.Enumerations);
+        Assert.Equal(3, infinity.Enumerations);
+        Assert.Equal(3, outOfRange.Enumerations);
+        Assert.Equal(3, nonGeneric.Enumerations);
+        Assert.Equal(3, boxedOverflow.Enumerations);
+        Assert.Equal(3, typedOverflow.Enumerations);
+        Assert.Equal(3, nullableOverflow.Enumerations);
         Assert.Equal((double.NaN, 2), (doubleSumResult, doubleSum.Enumerations));
         Assert.Equal((0m, 3), (allNullResult, allNull.Enumerations));
         Assert.Equal(((int?)null, 3), (typedAllNullResult, typedAllNull.Enumerations));
@@ -668,16 +669,14 @@ public partial class YANMathTest
     }
 
     [Fact]
-    public void Sum_DecimalOverflow_KeepsDocumentedResult_Math()
+    public void Sum_DecimalOverflow_ThrowsOverflow_Math()
     {
-        // pin: Sum keeps its overflow semantics (the double fallback), only Average became exact
-        // Act
-        var sum = YANMath.Sum(decimal.MaxValue, decimal.MaxValue);
-        var objectSum = YANMath.Sum<decimal?>(decimal.MaxValue, decimal.MaxValue);
-
-        // Assert
-        Assert.Equal(0m, sum);
-        Assert.Null(objectSum);
+        // since 9.0 a sum that does not fit decimal throws (8.x: 0, or null for decimal?)
+        // Act & Assert
+        _ = Assert.Throws<OverflowException>(static () => YANMath.Sum(decimal.MaxValue, decimal.MaxValue));
+        _ = Assert.Throws<OverflowException>(static () => YANMath.Sum<decimal?>(decimal.MaxValue, decimal.MaxValue));
+        _ = Assert.Throws<OverflowException>(static () => YANMath.Sum<decimal>(new object?[] { decimal.MaxValue, decimal.MaxValue }));
+        _ = Assert.Throws<OverflowException>(static () => YANMath.Sum<long>(new object?[] { decimal.MaxValue, decimal.MaxValue }));
     }
 
     /// <summary>
@@ -705,11 +704,13 @@ public partial class YANMathTest
 
     /// <summary>
     /// The mean of <paramref name="values"/> as <see cref="decimal"/> division would give it if the sum fitted: the exact rational mean,
-    /// rounded half to even at the largest scale (up to 28) whose mantissa fits in 96 bits, without trailing zeros.
+    /// rounded half to even at the largest scale (up to 28) whose mantissa fits in 96 bits; an exact mean keeps trailing zeros down to the
+    /// largest scale of the values, as the sum divided by the count would (since 9.0; 8.x removed them all).
     /// </summary>
     private static decimal ExactMean(IReadOnlyList<decimal> values)
     {
         var numerator = BigInteger.Zero;
+        var preferredScale = values.Max(static x => x.Scale);
 
         foreach (var value in values)
         {
@@ -735,13 +736,19 @@ public partial class YANMathTest
 
             if (quotient.GetBitLength() <= 96)
             {
+                while (remainder.IsZero && scale > preferredScale && (quotient % 10).IsZero)
+                {
+                    quotient /= 10;
+                    scale--;
+                }
+
                 var bytes = quotient.ToByteArray(isUnsigned: true, isBigEndian: false);
 
                 Array.Resize(ref bytes, 12);
 
                 var result = new decimal(BitConverter.ToInt32(bytes, 0), BitConverter.ToInt32(bytes, 4), BitConverter.ToInt32(bytes, 8), numerator.Sign < 0 && !quotient.IsZero, (byte)scale);
 
-                return result / 1.0000000000000000000000000000m;
+                return result;
             }
         }
 
@@ -848,38 +855,43 @@ public partial class YANMathTest
     }
 
     [Fact]
-    public void Sum_Decimal_HasNoTrailingZeros_Math()
+    public void Sum_Decimal_KeepsNativeScale_Math()
     {
-        // pin: 8.3.3 results had no trailing zeros, and decimal results keep that
+        // since 9.0 decimal results keep the scale of decimal arithmetic (8.x removed trailing zeros: "3.3")
         // Act
         var result = YANMath.Sum(1.10m, 2.20m);
+        var objectResult = YANMath.Sum<decimal>(new object?[] { 1.10m, 2.20m });
 
         // Assert
-        Assert.Equal("3.3", result.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal("3.30", result.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal("3.30", objectResult.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
     [Fact]
-    public void Sum_DecimalOverflow_FallsBackToDouble_Math()
+    public void Sum_DecimalIntermediateOverflow_AddsExactly_Math()
     {
-        // pin: the 8.3.3 result on decimal overflow, which the fallback keeps
+        // since 9.0 a decimal sum that overflows on the way is added again exactly (8.x fell back to the double sum, which gave 0)
         // Act
         var result = YANMath.Sum(decimal.MaxValue, decimal.MaxValue, decimal.MinValue);
+        var objectResult = YANMath.Sum<decimal?>(decimal.MaxValue, decimal.MaxValue, decimal.MinValue);
+        var scaled = YANMath.Sum(decimal.MaxValue, 1.50m, decimal.MinValue, 1.25m);
 
         // Assert
-        Assert.Equal(0m, result);
+        Assert.Equal(decimal.MaxValue, result);
+        Assert.Equal(decimal.MaxValue, objectResult);
+        Assert.Equal("2.75", scaled.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
     [Fact]
-    public void Sum_IntOverflow_ReturnsDefault_Math()
+    public void Sum_IntOverflow_ThrowsOverflow_Math()
     {
-        // pin: the documented overflow result (default), unchanged on purpose
-        // Act
-        var result = YANMath.Sum(Enumerable.Range(0, 100_000).ToArray());
-        var nullableResult = YANMath.Sum<int?>(int.MaxValue, 1);
-
-        // Assert
-        Assert.Equal(0, result);
-        Assert.Null(nullableResult);
+        // since 9.0 a sum that does not fit T throws, as LINQ does (8.x: 0, or null for int?)
+        // Act & Assert
+        _ = Assert.Throws<OverflowException>(static () => YANMath.Sum(Enumerable.Range(0, 100_000).ToArray()));
+        _ = Assert.Throws<OverflowException>(static () => YANMath.Sum<int?>(int.MaxValue, 1));
+        _ = Assert.Throws<OverflowException>(static () => YANMath.Sum<int>(int.MaxValue, 1));
+        _ = Assert.Throws<OverflowException>(static () => YANMath.Sum<int>(new object?[] { int.MaxValue, 1 }));
+        Assert.Equal(int.MaxValue, YANMath.Sum<int>(int.MaxValue, 1, -1));
     }
 
     [Fact]
@@ -908,8 +920,8 @@ public partial class YANMathTest
         Assert.Equal(9007199254740996L, YANMath.Sum<long>(longs));
         Assert.Equal(YANMath.Sum(doubles.ToArray()), YANMath.Sum<double>(doubles));
         Assert.Equal(YANMath.Sum(decimals.ToArray()), YANMath.Sum<decimal>(decimals));
-        Assert.Equal(0, YANMath.Sum<int>(Enumerable.Range(0, 100_000)));
-        Assert.Equal(0m, YANMath.Sum<decimal>(decimalOverflow));
+        _ = Assert.Throws<OverflowException>(static () => YANMath.Sum<int>(Enumerable.Range(0, 100_000)));
+        Assert.Equal(decimal.MaxValue, YANMath.Sum<decimal>(decimalOverflow));
     }
 
     [Fact]
@@ -1353,6 +1365,128 @@ public partial class YANMathTest
         Assert.Equal(5, integerResult);
     }
 
+
+    [Fact]
+    public void Round_Decimal_KeepsScaleOfDecimalRound_Math()
+    {
+        // since 9.0 decimal results keep the scale that decimal.Round and decimal.Truncate give (8.x removed trailing zeros: 1.5)
+        // Act
+        var typed = YANMath.Round<decimal>(1.50m, 2);
+        var extension = 1.50m.Round(2);
+        var boxed = YANMath.Round<decimal>((object)1.50m, 2);
+        var nullable = ((decimal?)2.500m).Round(1);
+        var whole = 2.5m.Round();
+        var truncated = 1.50m.Truncate();
+        var absolute = (-1.50m).Abs();
+        var average = YANMath.Average(1.10m, 2.20m);
+        var exactAverage = YANMath.Average(2.0m, 2.0m);
+
+        // Assert
+        Assert.Equal("1.50", typed.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal("1.50", extension.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal("1.50", boxed.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal("2.5", nullable?.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal("3", whole.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal("1", truncated.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal("1.50", absolute.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal("1.65", average.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal("2.0", exactAverage.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public void Round_IntegerResult_ThrowsWhenOutOfRange_Math()
+    {
+        // since 9.0 (8.x returned 0, or null for int?)
+        // Act & Assert
+        _ = Assert.Throws<OverflowException>(static () => YANMath.Round<int>((object)3e9));
+        _ = Assert.Throws<OverflowException>(static () => YANMath.Round<int?>((object)2147483647.5));
+        _ = Assert.Throws<OverflowException>(static () => YANMath.Truncate<byte>((object)256.5m));
+        _ = Assert.Throws<OverflowException>(static () => YANMath.Floor<uint>((object)(-0.5)));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(static () => YANMath.Round<int>((object)double.NaN));
+        Assert.Equal(2, YANMath.Round<int>((object)2.5, null, MidpointRounding.ToEven));
+        Assert.Equal(int.MaxValue, YANMath.Round<int>((object)2147483647.4));
+        Assert.Equal(0u, YANMath.Ceiling<uint>((object)(-0.5)));
+        Assert.Equal(1.23, YANMath.Round<double>((object)1.225, 2.5));
+    }
+
+    [Theory]
+    [InlineData("vi-VN")]
+    [InlineData("de-DE")]
+    public void Math_TextUnderCommaDecimalCulture_IsParsedWithInvariantCulture_Math(string culture)
+    {
+        // since 9.0 YANMath parses text with the invariant culture and no thousands separators (8.x read the current culture: "1.5" was 15)
+        // Act
+        var results = UnderCulture(new System.Globalization.CultureInfo(culture), static () => new
+        {
+            Round = YANMath.Round<double>("1.25", 1),
+            RoundDecimal = YANMath.Round<decimal>("1.25", 1),
+            Sum = YANMath.Sum<decimal>(new object?[] { "1.5", "2.5" }),
+            SumDouble = YANMath.Sum<double>(new object?[] { "1.5", "1,5" }),
+            Average = YANMath.Average<double>(new object?[] { "1.5", "2.5" }),
+            Max = YANMath.Max<double>(new object?[] { "1.5", "1,5" }),
+            Pow = YANMath.Pow<double>("1.5", "2"),
+            Exponent = YANMath.Pow<double>((object)2, "0.5"),
+            Log = YANMath.Log<int>((object)100, "10.0"),
+            Digits = YANMath.Round<double>((object)1.23456, "2.0"),
+            Sqrt = YANMath.Sqrt<int>("16.5"),
+            Truncate = YANMath.Truncate<int>("1,234.5")
+        });
+
+        // Assert
+        Assert.Equal(1.3, results.Round);
+        Assert.Equal(1.3m, results.RoundDecimal);
+        Assert.Equal(4.0m, results.Sum);
+        Assert.Equal(1.5, results.SumDouble);
+        Assert.Equal(2.0, results.Average);
+        Assert.Equal(1.5, results.Max);
+        Assert.Equal(2.25, results.Pow);
+        Assert.Equal(Math.Sqrt(2), results.Exponent);
+        Assert.Equal(2, results.Log);
+        Assert.Equal(1.23, results.Digits);
+        Assert.Equal(4, results.Sqrt);
+        Assert.Equal(0, results.Truncate);
+    }
+
+    [Fact]
+    public void MinMax_ObjectElements_AreConvertedLikeResults_Math()
+    {
+        // since 9.0 a numeric element of the object overloads is rounded half to even for an integer result (also text, which 8.x floored or,
+        // for a nullable result, skipped), and an element out of range throws (8.x: 0, or skipped for a nullable result)
+        // Act & Assert
+        Assert.Equal(3, YANMath.Min<int>(new object?[] { "2.7", 5 }));
+        Assert.Equal(2, YANMath.Min<int?>(new object?[] { 2.5, "x", 5 }));
+        Assert.Equal(5, YANMath.Max<int>(new object?[] { "2.7", 5, null }));
+        Assert.Equal(0, YANMath.Min<int>(new object?[] { "x", 5 }));
+        Assert.Equal(1.5m, YANMath.Max<decimal>(new object?[] { "1.5", 1 }));
+        _ = Assert.Throws<OverflowException>(static () => YANMath.Min<byte>(new object?[] { 300, 5 }));
+        _ = Assert.Throws<OverflowException>(static () => YANMath.Max<int?>(new object?[] { "1e10", 5 }));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(static () => YANMath.Max<long>(new object?[] { double.NaN }));
+        Assert.Equal(300d, YANMath.Max<double>(new object?[] { 300, 5 }));
+    }
+
+    [Fact]
+    public void UndefinedOrOverflowingResults_ThrowOnlyForIntegerAndDecimal_Math()
+    {
+        // since 9.0 (8.x returned 0, or null for a nullable result); float and double keep NaN and infinity, null input still gives default
+        // Act & Assert
+        _ = Assert.Throws<ArgumentOutOfRangeException>(static () => 2.Asin());
+        _ = Assert.Throws<ArgumentOutOfRangeException>(static () => YANMath.Acos<decimal>((object)2));
+        _ = Assert.Throws<OverflowException>(static () => 1000.Exp());
+        _ = Assert.Throws<OverflowException>(static () => 64.Exp2());
+        _ = Assert.Throws<OverflowException>(static () => YANMath.Exp<decimal?>((object)100));
+        _ = Assert.Throws<OverflowException>(static () => YANMath.Abs<decimal>((object)double.NegativeInfinity));
+        _ = Assert.Throws<OverflowException>(static () => YANMath.Average<byte>(new object?[] { 1000, 1000 }));
+        Assert.True(double.IsNaN(2.0.Asin()));
+        Assert.Equal(double.PositiveInfinity, 1000.0.Exp());
+        Assert.Equal(double.PositiveInfinity, YANMath.Sum(double.MaxValue, double.MaxValue));
+        Assert.Equal(float.PositiveInfinity, YANMath.Sum<float>(new object?[] { 3e38f, 3e38f }));
+        Assert.Null(YANMath.Sqrt<int?>((object?)null));
+        Assert.Null(YANMath.Average<int?>(new int?[] { null, null }));
+        Assert.Equal(0, YANMath.Sum<int?>(new int?[] { null, null }));
+        Assert.Equal(0, YANMath.Average<int>(new object?[] { null, null }));
+        Assert.Equal(1073741824, 30.Exp2());
+    }
+
     #endregion
 
     #region Sqrt
@@ -1407,6 +1541,41 @@ public partial class YANMathTest
 
         // Assert
         Assert.Equal(4.0, result);
+    }
+
+    [Fact]
+    public void Sqrt_IntegerResult_FloorsExactly_Math()
+    {
+        // since 9.0 the square root is floored for an integer result type (8.x rounded the double root: 15 gave 4)
+        // Act & Assert
+        Assert.Equal(3, 15.Sqrt());
+        Assert.Equal(4, 16.Sqrt());
+        Assert.Equal(3, ((int?)15).Sqrt());
+        Assert.Equal(4294967295UL, ulong.MaxValue.Sqrt());
+        Assert.Equal(3037000499L, long.MaxValue.Sqrt());
+        Assert.Equal((byte)15, byte.MaxValue.Sqrt());
+        Assert.Equal(3, YANMath.Sqrt<int>((object)15.9));
+        Assert.Equal(3, YANMath.Sqrt<int>((object)15.99m));
+        Assert.Equal(3L, YANMath.Sqrt<long>("15.5"));
+        Assert.Equal(0, YANMath.Sqrt<int>((object)0.99));
+        Assert.Equal(4294967295L, YANMath.Sqrt<long>((object)ulong.MaxValue));
+    }
+
+    [Fact]
+    public void Sqrt_NegativeInput_ThrowsForIntegerAndDecimal_KeepsNaNForDouble_Math()
+    {
+        // since 9.0 (8.x returned 0)
+        // Act & Assert
+        _ = Assert.Throws<ArgumentOutOfRangeException>(static () => (-4).Sqrt());
+        _ = Assert.Throws<ArgumentOutOfRangeException>(static () => ((long?)-1).Sqrt());
+        _ = Assert.Throws<ArgumentOutOfRangeException>(static () => (-4m).Sqrt());
+        _ = Assert.Throws<ArgumentOutOfRangeException>(static () => YANMath.Sqrt<int>((object)double.NaN));
+        _ = Assert.Throws<OverflowException>(static () => YANMath.Sqrt<int>((object)double.PositiveInfinity));
+        _ = Assert.Throws<OverflowException>(static () => YANMath.Sqrt<int>((object)1e30));
+        Assert.True(double.IsNaN((-4.0).Sqrt()));
+        Assert.True(float.IsNaN(YANMath.Sqrt<float>((object)(-4))));
+        Assert.Equal(1.4142135623731m, 2m.Sqrt());
+        Assert.Equal(0, YANMath.Sqrt<int>((object)(-0.0)));
     }
 
     #endregion
@@ -1479,16 +1648,16 @@ public partial class YANMathTest
     }
 
     [Fact]
-    public void Pow_IntResultOutOfRange_ReturnsZero_Math()
+    public void Pow_IntResultInRange_ReturnsExactPower_Math()
     {
         // Arrange
-        var input = 100_000;
+        var input = 46_340;
 
-        // Act (8.3.3 crashed the process with a stack overflow; overflow semantics are an open decision)
+        // Act (8.3.3 crashed the process with a stack overflow; 100_000.Pow(2) throws OverflowException since 9.0)
         var result = input.Pow(2);
 
         // Assert
-        Assert.Equal(0, result);
+        Assert.Equal(2_147_395_600, result);
     }
 
     [Fact]
@@ -1512,16 +1681,35 @@ public partial class YANMathTest
     }
 
     [Fact]
-    public void Pow_IntOverflow_ReturnsDefault_Math()
+    public void Pow_IntOverflow_ThrowsOverflow_Math()
     {
-        // pin: the 8.3.3 overflow result (default), which the Int128 path keeps
+        // since 9.0 a result that does not fit T throws (8.x returned 0); a negative exponent still rounds 1/x^n half to even
         // Act
-        var result = 100000.Pow(2);
         var negativeExponent = 2.Pow(-1);
 
         // Assert
-        Assert.Equal(0, result);
+        _ = Assert.Throws<OverflowException>(static () => 100000.Pow(2));
+        _ = Assert.Throws<OverflowException>(static () => YANMath.Pow<int>(10, 10));
+        _ = Assert.Throws<OverflowException>(static () => ((int?)10).Pow(10));
+        _ = Assert.Throws<OverflowException>(static () => 2L.Pow(64));
         Assert.Equal(0, negativeExponent);
+        Assert.Equal(1_000_000_000, 10.Pow(9));
+    }
+
+    [Fact]
+    public void Pow_ZeroToNegativePower_ThrowsForIntegerAndDecimal_Math()
+    {
+        // since 9.0 (8.x returned 0); double keeps infinity
+        // Act & Assert
+        _ = Assert.Throws<ArgumentOutOfRangeException>(static () => 0.Pow(-1));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(static () => 0m.Pow(-2));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(static () => YANMath.Pow<long?>((object)0, -1));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(static () => (-8).Pow(0.5));
+        _ = Assert.Throws<OverflowException>(static () => 10m.Pow(29));
+        _ = Assert.Throws<OverflowException>(static () => YANMath.Pow<int>((object)2.5, 40));
+        Assert.Equal(double.PositiveInfinity, 0.0.Pow(-1));
+        Assert.Equal(1.2100m, 1.10m.Pow(2));
+        Assert.Equal("1.2100", 1.10m.Pow(2).ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
     #endregion
@@ -1568,16 +1756,16 @@ public partial class YANMathTest
     }
 
     [Fact]
-    public void Abs_IntMinValue_ReturnsZero_Math()
+    public void Abs_IntMinValuePlusOne_ReturnsMaxValue_Math()
     {
         // Arrange
-        var input = int.MinValue;
+        var input = int.MinValue + 1;
 
-        // Act (8.3.3 crashed the process with a stack overflow; overflow semantics are an open decision)
+        // Act (8.3.3 crashed the process with a stack overflow; int.MinValue itself throws OverflowException since 9.0)
         var result = input.Abs();
 
         // Assert
-        Assert.Equal(0, result);
+        Assert.Equal(int.MaxValue, result);
     }
 
     [Fact]
@@ -1617,16 +1805,14 @@ public partial class YANMathTest
     }
 
     [Fact]
-    public void Abs_IntMinValue_ReturnsDefault_Math()
+    public void Abs_IntMinValue_ThrowsOverflow_Math()
     {
-        // pin: the 8.3.3 overflow result (default), which the Int128 path keeps
-        // Act
-        var result = int.MinValue.Abs();
-        var nullableResult = ((int?)int.MinValue).Abs();
-
-        // Assert
-        Assert.Equal(0, result);
-        Assert.Null(nullableResult);
+        // since 9.0 a result that does not fit T throws (8.x returned default: 0, or null for int?)
+        // Act & Assert
+        _ = Assert.Throws<OverflowException>(static () => int.MinValue.Abs());
+        _ = Assert.Throws<OverflowException>(static () => ((int?)int.MinValue).Abs());
+        _ = Assert.Throws<OverflowException>(static () => long.MinValue.Abs());
+        _ = Assert.Throws<OverflowException>(static () => sbyte.MinValue.Abs());
     }
 
     #endregion
@@ -2314,6 +2500,63 @@ public partial class YANMathTest
         Assert.Equal(29.0, result);
     }
 
+    [Fact]
+    public void Log2_IntegerResult_FloorsExactly_Math()
+    {
+        // since 9.0 the logarithms are floored for an integer result type (8.x rounded the double logarithm: 6 gave 3)
+        // Act & Assert
+        Assert.Equal(2, 6.Log2());
+        Assert.Equal(3, 8.Log2());
+        Assert.Equal(2, ((int?)7).Log2());
+        Assert.Equal(63UL, ulong.MaxValue.Log2());
+        Assert.Equal(62L, long.MaxValue.Log2());
+        Assert.Equal(61L, ((1L << 62) - 1).Log2());
+        Assert.Equal(-2, YANMath.Log2<int>((object)0.25));
+        Assert.Equal(-3, YANMath.Log2<int>((object)0.2));
+        Assert.Equal(1, YANMath.Log2<int>((object)3.999m));
+        Assert.Equal(2, YANMath.Log2<int>("4.0"));
+    }
+
+    [Fact]
+    public void Log10_IntegerResult_FloorsExactly_Math()
+    {
+        // Act & Assert (Math.Log(1000, 10) is 2.9999999999999996; the exact comparison gives 3)
+        Assert.Equal(3, 1000.Log10());
+        Assert.Equal(2, 999.Log10());
+        Assert.Equal(18L, 1_000_000_000_000_000_000L.Log10());
+        Assert.Equal(17L, 999_999_999_999_999_999L.Log10());
+        Assert.Equal(19UL, ulong.MaxValue.Log10());
+        Assert.Equal(-2, YANMath.Log10<int>((object)0.01));
+        Assert.Equal(-3, YANMath.Log10<int>((object)0.0099m));
+        Assert.Equal(3, 1000.Log(10));
+        Assert.Equal(4, YANMath.Log<int>((object)81, 3));
+        Assert.Equal(3, YANMath.Log<int>((object)80, 3));
+        Assert.Equal(-3, YANMath.Log<int>((object)8, 0.5));
+        Assert.Equal(2, YANMath.Log<int>((object)0.01, 0.1));
+        Assert.Equal(2, 10.Log());
+        Assert.Equal(0, 1.Log());
+    }
+
+    [Fact]
+    public void Log_ZeroOrNegativeInput_ThrowsForIntegerAndDecimal_KeepsIeeeForDouble_Math()
+    {
+        // since 9.0 (8.x returned 0)
+        // Act & Assert
+        _ = Assert.Throws<ArgumentOutOfRangeException>(static () => 0.Log());
+        _ = Assert.Throws<ArgumentOutOfRangeException>(static () => 0.Log2());
+        _ = Assert.Throws<ArgumentOutOfRangeException>(static () => (-10).Log10());
+        _ = Assert.Throws<ArgumentOutOfRangeException>(static () => (-1m).Log());
+        _ = Assert.Throws<ArgumentOutOfRangeException>(static () => 0m.Log10());
+        _ = Assert.Throws<ArgumentOutOfRangeException>(static () => ((int?)0).Log2());
+        _ = Assert.Throws<ArgumentOutOfRangeException>(static () => 8.Log(1));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(static () => 8.Log(-2));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(static () => 8.Log(0));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(static () => YANMath.Log<int>((object)8, double.NaN));
+        Assert.Equal(double.NegativeInfinity, 0.0.Log());
+        Assert.True(double.IsNaN((-1.0).Log10()));
+        Assert.Equal(float.NegativeInfinity, YANMath.Log2<float>((object)0));
+    }
+
     #endregion
 
     #region ILogB
@@ -2370,9 +2613,43 @@ public partial class YANMathTest
         Assert.Equal(10, result);
     }
 
+    [Fact]
+    public void ILogB_IntegerResult_IsExactAndThrowsForZero_Math()
+    {
+        // since 9.0 ILogB is exact for integers above 2^53 (the double of long.MaxValue is 2^63, whose ILogB is 63), and zero and NaN throw
+        // for an integer or decimal result (Math.ILogB returns int.MinValue and int.MaxValue for them)
+        // Act & Assert
+        Assert.Equal(62L, long.MaxValue.ILogB());
+        Assert.Equal(61L, ((1L << 62) - 1).ILogB());
+        Assert.Equal(3, (-8).ILogB());
+        Assert.Equal(-1, YANMath.ILogB<int>((object)0.5));
+        Assert.Equal(3m, YANMath.ILogB<decimal>((object)9));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(static () => 0.ILogB());
+        _ = Assert.Throws<ArgumentOutOfRangeException>(static () => YANMath.ILogB<int>((object)double.NaN));
+        _ = Assert.Throws<OverflowException>(static () => YANMath.ILogB<int>((object)double.PositiveInfinity));
+        _ = Assert.Throws<OverflowException>(static () => YANMath.ILogB<byte>((object)0.5));
+        Assert.Equal(int.MinValue, YANMath.ILogB<double>((object)0));
+    }
+
     #endregion
 
     #region Helpers
+
+    private static T UnderCulture<T>(System.Globalization.CultureInfo culture, Func<T> action)
+    {
+        var previous = System.Globalization.CultureInfo.CurrentCulture;
+
+        System.Globalization.CultureInfo.CurrentCulture = culture;
+
+        try
+        {
+            return action();
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = previous;
+        }
+    }
 
     /// <summary>A sequence that yields its items on the first enumeration only, as a consumed stream does.</summary>
     private sealed class OneShot<T>(params T[] items) : IEnumerable<T>

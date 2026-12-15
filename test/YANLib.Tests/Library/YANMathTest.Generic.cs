@@ -1139,21 +1139,16 @@ public partial class YANMathTest
     }
 
     [Fact]
-    public void Abs_IntMinValueObject_ReturnsDefault_MathGeneric()
+    public void Abs_IntMinValueObject_ThrowsOverflow_MathGeneric()
     {
-        // pin: the 8.3.3 overflow result (default), which the exact object path keeps
+        // since 9.0 a result that does not fit T throws (8.x returned default: 0, or null for int?)
         // Arrange
         object? input = int.MinValue;
 
-        // Act
-        var result = input.Abs<int>();
-        var nullableResult = input.Abs<int?>();
-        var longResult = input.Abs<long>();
-
-        // Assert
-        Assert.Equal(0, result);
-        Assert.Null(nullableResult);
-        Assert.Equal(2147483648L, longResult);
+        // Act & Assert
+        _ = Assert.Throws<OverflowException>(() => input.Abs<int>());
+        _ = Assert.Throws<OverflowException>(() => input.Abs<int?>());
+        Assert.Equal(2147483648L, input.Abs<long>());
     }
 
     #endregion

@@ -15,10 +15,14 @@ namespace YANLib.Implementation;
 // which computes integer and decimal targets in decimal and every other target in double exactly as 8.3.3 did. Functions
 // that are inherently double (Sqrt, Sin, Log, ...) stay in double.
 //
-// Unchanged semantics: a result that does not fit the target is default (0, or null for a nullable target), never an
-// exception; a decimal overflow falls back to the 8.3.3 double computation (except in Average, whose elements are added again
-// exactly in BigInteger since 8.4.0, see DecimalUnits); a result converted to an integer target is rounded half to even; decimal
-// results carry no trailing zeros, as the double round trip produced.
+// Since 9.0 a result that does not fit an integer or decimal target (nullable or not) throws OverflowException (8.x returned
+// default: 0, or null for a nullable target), and a result that is not a real number (NaN: Sqrt or Log of a negative number, or
+// a NaN input), the logarithm of zero and zero to a negative power throw ArgumentOutOfRangeException for those targets; float and
+// double targets keep NaN and infinity. A decimal sum that overflows on the way is added again exactly in BigInteger (see
+// DecimalUnits) and throws only when the exact result does not fit either. A result converted to an integer target is rounded half
+// to even, except Sqrt and the logarithms, which are floored exactly (see SqrtObject and LogObject). Decimal results keep the scale
+// that decimal arithmetic gives (1.50m rounded to 2 places stays 1.50m; 8.x removed trailing zeros). Text is parsed with the
+// invariant culture, through Parse.
 internal static partial class YANMath
 {
     #region Classification
@@ -68,18 +72,40 @@ internal static partial class YANMath
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool IsBinaryFloatingPoint(NumberKind kind) => kind is NumberKind.Single or NumberKind.Double;
 
+    /// <summary>The kind of <paramref name="type"/> at run time, for <see cref="NumberTarget{T}"/>.</summary>
+    private static NumberKind KindOf(Type type)
+        => type == typeof(int) ? NumberKind.Int32
+        : type == typeof(long) ? NumberKind.Int64
+        : type == typeof(double) ? NumberKind.Double
+        : type == typeof(decimal) ? NumberKind.Decimal
+        : type == typeof(float) ? NumberKind.Single
+        : type == typeof(uint) ? NumberKind.UInt32
+        : type == typeof(ulong) ? NumberKind.UInt64
+        : type == typeof(short) ? NumberKind.Int16
+        : type == typeof(ushort) ? NumberKind.UInt16
+        : type == typeof(byte) ? NumberKind.Byte
+        : type == typeof(sbyte) ? NumberKind.SByte
+        : type == typeof(nint) ? NumberKind.NInt
+        : type == typeof(nuint) ? NumberKind.NUInt
+        : NumberKind.Other;
+
     /// <summary>Per-type data of the object path.</summary>
     private static class NumberTarget<T>
     {
-        /// <summary>
-        /// Whether the object path computes results for <typeparamref name="T"/> in <see cref="decimal"/>: <typeparamref name="T"/>,
-        /// or the underlying type of a nullable <typeparamref name="T"/>, is an integer type or <see cref="decimal"/> (not an enum).
-        /// </summary>
-        internal static readonly bool IsDecimal = IsDecimalTarget(Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T));
+        /// <summary><typeparamref name="T"/>, or the underlying type of a nullable <typeparamref name="T"/>.</summary>
+        internal static readonly Type Type = Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T);
 
-        private static bool IsDecimalTarget(Type type)
-            => type == typeof(decimal) || type == typeof(int) || type == typeof(long) || type == typeof(uint) || type == typeof(ulong) || type == typeof(short)
-            || type == typeof(ushort) || type == typeof(byte) || type == typeof(sbyte) || type == typeof(nint) || type == typeof(nuint);
+        /// <summary>The kind of <see cref="Type"/> (an enum is <see cref="NumberKind.Other"/>).</summary>
+        internal static readonly NumberKind Kind = KindOf(Type);
+
+        /// <summary>Whether <see cref="Type"/> is an integer type: results are converted exactly, rounded half to even or floored.</summary>
+        internal static readonly bool IsInteger = IsInteger(Kind);
+
+        /// <summary>
+        /// Whether the object path computes results for <typeparamref name="T"/> in <see cref="decimal"/>: <see cref="Type"/> is an integer
+        /// type or <see cref="decimal"/>. Only these targets throw for a result that they cannot hold.
+        /// </summary>
+        internal static readonly bool IsDecimal = IsInteger || Kind == NumberKind.Decimal;
     }
 
     #endregion
@@ -145,12 +171,110 @@ internal static partial class YANMath
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static T FromDouble<T>(double value) => KindOf<T>() == NumberKind.Single ? As<float, T>((float)value) : As<double, T>(value);
 
-    /// <summary>Removes trailing zeros (1.2100m becomes 1.21m), which the <c>double</c> round trip of 8.3.3 never produced.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static decimal Normalize(decimal value) => value / 1.0000000000000000000000000000m;
+    /// <summary>The exception for a result that does not fit <typeparamref name="T"/> (8.x returned <c>default</c>).</summary>
+    private static OverflowException ResultOverflow<T>() => new($"The result is outside the range of {NumberTarget<T>.Type.Name}.");
 
-    /// <summary>A <see cref="decimal"/> result converted to <typeparamref name="T"/> like a <c>double</c> result was (rounded half to even for integers, <c>default</c> when out of range).</summary>
-    private static T? FromDecimal<T>(decimal value) => Normalize(value).ParseImplement<T?>();
+    /// <summary>
+    /// The exception for a result that is not a real number (NaN, the logarithm of zero, zero to a negative power), which an integer or
+    /// <see cref="decimal"/> <typeparamref name="T"/> cannot represent (8.x returned <c>default</c>).
+    /// </summary>
+    private static ArgumentOutOfRangeException UndefinedResult<T>(string paramName = "input")
+        => new(paramName, $"The result is undefined (not a real number) for this input, and {NumberTarget<T>.Type.Name} has no value for it.");
+
+    /// <summary>An exact integer result as an integer <typeparamref name="T"/> (nullable or not); <see cref="OverflowException"/> when it does not fit.</summary>
+    private static T? FromInt128Result<T>(Int128 value) => NumberTarget<T>.Kind switch
+    {
+        NumberKind.SByte => Box<sbyte, T>(value),
+        NumberKind.Byte => Box<byte, T>(value),
+        NumberKind.Int16 => Box<short, T>(value),
+        NumberKind.UInt16 => Box<ushort, T>(value),
+        NumberKind.Int32 => Box<int, T>(value),
+        NumberKind.UInt32 => Box<uint, T>(value),
+        NumberKind.Int64 => Box<long, T>(value),
+        NumberKind.UInt64 => Box<ulong, T>(value),
+        NumberKind.NInt => Box<nint, T>(value),
+        NumberKind.NUInt => Box<nuint, T>(value),
+        _ => throw new UnreachableException()
+    };
+
+    private static T? Box<TInteger, T>(Int128 value) where TInteger : IBinaryInteger<TInteger>, IMinMaxValue<TInteger>
+        => TryNarrow<TInteger, TInteger>(value, out var result) ? (T?)(object)result : throw ResultOverflow<T>();
+
+    /// <summary>An exact integer result as an integer or <see cref="decimal"/> <typeparamref name="T"/>; <see cref="OverflowException"/> when it does not fit.</summary>
+    private static T? FromBigIntegerResult<T>(BigInteger value)
+        => NumberTarget<T>.IsInteger ? value >= Int128.MinValue && value <= Int128.MaxValue ? FromInt128Result<T>((Int128)value) : throw ResultOverflow<T>()
+        : value >= (BigInteger)decimal.MinValue && value <= (BigInteger)decimal.MaxValue ? (T?)(object)(decimal)value
+        : throw ResultOverflow<T>();
+
+    /// <summary>
+    /// A <see cref="decimal"/> result as an integer or <see cref="decimal"/> <typeparamref name="T"/>: rounded half to even for an integer
+    /// type, with its scale for <see cref="decimal"/>; <see cref="OverflowException"/> when it does not fit.
+    /// </summary>
+    private static T? FromDecimalResult<T>(decimal value) => NumberTarget<T>.IsInteger ? FromInt128Result<T>((Int128)decimal.Round(value)) : (T?)(object)value;
+
+    /// <summary>
+    /// A <c>double</c> result as <typeparamref name="T"/>. For an integer type it is rounded half to even (floored with
+    /// <paramref name="floor"/>), for <see cref="decimal"/> converted with <see cref="Convert.ToDecimal(double)"/> (15 significant digits),
+    /// and NaN throws <see cref="ArgumentOutOfRangeException"/> and a value out of range (also infinity) <see cref="OverflowException"/>.
+    /// Any other <typeparamref name="T"/> (<see cref="float"/>, <c>double</c>, an enum, ...) is converted with <c>Parse</c>, as in 8.x.
+    /// </summary>
+    private static T? FromDoubleResult<T>(double value, bool floor = false)
+    {
+        if (!NumberTarget<T>.IsDecimal)
+        {
+            return value.ParseImplement<T?>();
+        }
+
+        if (double.IsNaN(value))
+        {
+            throw UndefinedResult<T>();
+        }
+
+        if (NumberTarget<T>.IsInteger)
+        {
+            var whole = floor ? Math.Floor(value) : Math.Round(value);
+
+            // below 2^64 in magnitude every whole double fits Int128 exactly; every integer target is narrower
+            return Math.Abs(whole) < 18446744073709551616.0 ? FromInt128Result<T>((Int128)whole) : throw ResultOverflow<T>();
+        }
+
+        return Math.Abs(value) < 79228162514264337593543950336.0 ? (T?)(object)(decimal)value : throw ResultOverflow<T>();
+    }
+
+    /// <summary>
+    /// An element of Min and Max on the object path (and the <c>digits</c> of Round) as <typeparamref name="T"/>. For an integer or
+    /// <see cref="decimal"/> <typeparamref name="T"/>, a number (also numeric text, invariant culture) is converted like a result: rounded half
+    /// to even for an integer type (also text: <c>"2.7"</c> is 3), and a value out of range throws <see cref="OverflowException"/>, NaN
+    /// <see cref="ArgumentOutOfRangeException"/>; anything else (unparsable text, <see cref="bool"/>, an enum, ...) and every other
+    /// <typeparamref name="T"/> go through <c>Parse</c>, as in 8.x. Before 9.0 every element went through <c>Parse</c>, so a value out of
+    /// range was 0 (or skipped for a nullable <typeparamref name="T"/>), and fractional text was floored (or skipped).
+    /// </summary>
+    private static T? ConvertElement<T>(object? value)
+    {
+        if (!NumberTarget<T>.IsDecimal || value is null or T)
+        {
+            return value.ParseImplement<T?>();
+        }
+
+        switch (value)
+        {
+            case double or float:
+            {
+                var number = value is double d ? d : (float)value;
+
+                // a decimal target keeps the Parse conversion of 8.x (Convert.ToDecimal: 15 significant digits for double, 7 for float)
+                return NumberTarget<T>.IsInteger || double.IsNaN(number) || Math.Abs(number) >= 79228162514264337593543950336.0 ? FromDoubleResult<T>(number) : value.ParseImplement<T?>();
+            }
+            case string text:
+                return decimal.TryParse(text, NumberStyles.Float, InvariantCulture, out var parsed) ? FromDecimalResult<T>(parsed)
+                    : double.TryParse(text, NumberStyles.Float, InvariantCulture, out var approximate) ? FromDoubleResult<T>(approximate)
+                    : value.ParseImplement<T?>();
+            default:
+                return IsNumber(value) && TryToDecimal(value, out var exact) ? FromDecimalResult<T>(exact) : value.ParseImplement<T?>();
+        }
+
+        static bool IsNumber(object value) => value is decimal or int or long or uint or ulong or short or ushort or byte or sbyte or nint or nuint;
+    }
 
     /// <summary>
     /// A <see cref="float"/> as the <c>double</c> that the object path converts to <see cref="decimal"/>: a whole <see cref="float"/>
@@ -304,7 +428,7 @@ internal static partial class YANMath
     /// <summary>
     /// Converts an element of the object path to <see cref="decimal"/>: integers, decimals and whole <c>double</c> and
     /// <see cref="float"/> values exactly, other <c>double</c> and <see cref="float"/> values through their shortest round-trip text,
-    /// strings with the same styles and culture as the 8.3.3 <c>double</c> parse, everything else through that <c>double</c> parse
+    /// strings with the same styles and culture as the <c>double</c> parse (invariant culture), everything else through that <c>double</c> parse
     /// (enum values, <c>true</c> = 1, unparsable = 0); <c>null</c> is 0. <c>false</c> when the value has no <see cref="decimal"/>
     /// equivalent (NaN, infinity, out of range), or needs more than 28 decimal places (1e-30) and <paramref name="rounded"/> is
     /// <c>false</c>: the caller then takes the 8.3.3 <c>double</c> path, which keeps the sign of such a value for Floor and Ceiling (Round
@@ -367,9 +491,10 @@ internal static partial class YANMath
             case float value:
                 return TryToDecimal(ToShortestDouble(value), out result, rounded);
             case string text:
-                // double.TryParse(text, CurrentCulture) uses Float | AllowThousands; accepting the same strings keeps "5-" and "(5)" at 0.
-                // A scale of 28 can mean the parse rounded ("1e-30" to 0): kept only when that is the double the text stands for.
-                return decimal.TryParse(text, NumberStyles.Float | NumberStyles.AllowThousands, CurrentCulture, out result)
+                // the styles and culture of the double parse (Parse: NumberStyles.Float, invariant culture since 9.0, no thousands separators),
+                // so "5-", "(5)" and "1,5" stay 0. A scale of 28 can mean the parse rounded ("1e-30" to 0): kept only when that is the double the
+                // text stands for.
+                return decimal.TryParse(text, NumberStyles.Float, InvariantCulture, out result)
                     ? rounded || result.Scale < 28 || RoundTrips(result, text.ParseImplement<double>())
                     : TryToDecimal(text.ParseImplement<double>(), out result, rounded);
             default:
@@ -645,16 +770,18 @@ internal static partial class YANMath
 
         /// <summary>
         /// <paramref name="units"/> / <paramref name="count"/> 10^-28 units as <see cref="decimal"/>, rounded as <see cref="decimal"/> division
-        /// rounds: half to even, at the largest scale (at most 28) whose mantissa fits in 96 bits. A mean of decimals is never larger than the
-        /// largest of them, so scale 0 always fits. A zero mean is positive.
+        /// rounds: half to even, at the largest scale (at most 28) whose mantissa fits in 96 bits. An exact result keeps no more trailing zeros
+        /// than <paramref name="preferredScale"/> (the largest scale of the elements) asks for, as the <see cref="decimal"/> sum and division
+        /// would give (1.10m + 2.20m is 3.30m). A zero result is positive. <c>false</c> when even scale 0 does not fit (only possible for a sum:
+        /// a mean of decimals is never larger than the largest of them).
         /// </summary>
-        internal static decimal Mean(BigInteger units, long count)
+        internal static bool TryDivide(BigInteger units, long count, int preferredScale, out decimal result)
         {
             var magnitude = BigInteger.Abs(units);
 
             for (var scale = MaxScale; scale >= 0; scale--)
             {
-                // mean * 10^scale = units / (count * 10^(28 - scale))
+                // result * 10^scale = units / (count * 10^(28 - scale))
                 var divisor = count * PowersOfTen[MaxScale - scale];
                 var quotient = BigInteger.DivRem(magnitude, divisor, out var remainder);
                 var half = (remainder << 1).CompareTo(divisor);
@@ -666,14 +793,30 @@ internal static partial class YANMath
 
                 if (quotient <= MaxMantissa)
                 {
+                    if (remainder.IsZero)
+                    {
+                        while (scale > preferredScale && (quotient % 10).IsZero)
+                        {
+                            quotient /= 10;
+                            scale--;
+                        }
+                    }
+
                     var mantissa = (UInt128)quotient;
 
-                    return new decimal((int)(uint)mantissa, (int)(uint)(mantissa >> 32), (int)(uint)(mantissa >> 64), units.Sign < 0 && !quotient.IsZero, (byte)scale);
+                    result = new decimal((int)(uint)mantissa, (int)(uint)(mantissa >> 32), (int)(uint)(mantissa >> 64), units.Sign < 0 && !quotient.IsZero, (byte)scale);
+
+                    return true;
                 }
             }
 
-            throw new UnreachableException();
+            result = default;
+
+            return false;
         }
+
+        /// <summary><see cref="TryDivide"/> for a mean, which always fits.</summary>
+        internal static decimal Mean(BigInteger units, long count, int preferredScale) => TryDivide(units, count, preferredScale, out var mean) ? mean : throw new UnreachableException();
     }
 
     /// <summary>
@@ -699,14 +842,16 @@ internal static partial class YANMath
             {
                 // only the addition throws here: add the span again, exactly
                 var units = BigInteger.Zero;
+                var scale = 0;
 
                 foreach (var value in span)
                 {
                     units += DecimalUnits.From(value);
+                    scale = Math.Max(scale, value.Scale);
                 }
 
                 count = span.Length;
-                average = DecimalUnits.Mean(units, count);
+                average = DecimalUnits.Mean(units, count, scale);
 
                 return true;
             }
@@ -738,6 +883,7 @@ internal static partial class YANMath
     private static bool TryAverageExactly(IEnumerable<decimal> input, out decimal average, out long count)
     {
         var units = BigInteger.Zero;
+        var scale = 0;
 
         average = default;
         count = 0;
@@ -747,6 +893,7 @@ internal static partial class YANMath
             foreach (var value in input)
             {
                 units += DecimalUnits.From(value);
+                scale = Math.Max(scale, value.Scale);
                 count++;
             }
         }
@@ -759,7 +906,7 @@ internal static partial class YANMath
 
         if (count > 0)
         {
-            average = DecimalUnits.Mean(units, count);
+            average = DecimalUnits.Mean(units, count, scale);
         }
 
         return true;
@@ -794,10 +941,28 @@ internal static partial class YANMath
     /// <summary>The second, exact pass of <see cref="TryAverageDecimal(IEnumerable{object}, out decimal)"/> after an overflow.</summary>
     private static bool TryAverageExactly(IEnumerable<object?> input, out decimal average)
     {
-        var units = BigInteger.Zero;
-        var count = 0L;
-
         average = default;
+
+        if (!TryAddExactly(input, out var units, out var count, out var scale) || count == 0)
+        {
+            return false;
+        }
+
+        average = DecimalUnits.Mean(units, count, scale);
+
+        return true;
+    }
+
+    /// <summary>
+    /// The exact sum of object-path elements converted with <see cref="TryToDecimal(object, out decimal, bool)"/> (a value with more than 28
+    /// decimal places rounded to 28), as <see cref="DecimalUnits"/>, with the count and the largest scale of the elements. <c>false</c> on a
+    /// failed conversion or when the sequence itself throws <see cref="OverflowException"/>.
+    /// </summary>
+    private static bool TryAddExactly(IEnumerable<object?> input, out BigInteger units, out long count, out int scale)
+    {
+        units = BigInteger.Zero;
+        count = 0;
+        scale = 0;
 
         try
         {
@@ -809,6 +974,7 @@ internal static partial class YANMath
                 }
 
                 units += DecimalUnits.From(number);
+                scale = Math.Max(scale, number.Scale);
                 count++;
             }
         }
@@ -817,14 +983,26 @@ internal static partial class YANMath
             return false;
         }
 
-        if (count == 0)
+        return true;
+    }
+
+    /// <summary>
+    /// The exact sum of typed <see cref="decimal"/> elements, enumerated again after their running <see cref="decimal"/> sum overflowed;
+    /// <see cref="OverflowException"/> when the exact sum does not fit <see cref="decimal"/> either (8.x fell back to the <c>double</c> sum,
+    /// so <c>YANMath.Sum(decimal.MaxValue, decimal.MaxValue)</c> was 0).
+    /// </summary>
+    private static decimal SumExactly(IEnumerable<decimal> input)
+    {
+        var units = BigInteger.Zero;
+        var scale = 0;
+
+        foreach (var value in input)
         {
-            return false;
+            units += DecimalUnits.From(value);
+            scale = Math.Max(scale, value.Scale);
         }
 
-        average = DecimalUnits.Mean(units, count);
-
-        return true;
+        return DecimalUnits.TryDivide(units, 1, scale, out var sum) ? sum : throw ResultOverflow<decimal>();
     }
 
     /// <summary><paramref name="sum"/> / <paramref name="count"/> rounded half to even, as the <c>double</c> average was when converted to an integer.</summary>
@@ -843,7 +1021,7 @@ internal static partial class YANMath
 
         if (IsInteger(kind))
         {
-            return TryFromInt128(SumInt128(input!, out _), out T value) ? value : default;
+            return TryFromInt128(SumInt128(input!, out _), out T value) ? value : throw ResultOverflow<T>();
         }
 
         if (IsBinaryFloatingPoint(kind))
@@ -853,18 +1031,38 @@ internal static partial class YANMath
 
         if (kind == NumberKind.Decimal)
         {
-            return TrySumDecimal((IEnumerable<decimal>)(object)input, out var sum, out _) ? As<decimal, T>(Normalize(sum)) : SumObjectDouble<T>(input.Cast<object?>());
+            var decimals = (IEnumerable<decimal>)(object)input;
+
+            return As<decimal, T>(TrySumDecimal(decimals, out var sum, out _) ? sum : SumExactly(decimals));
         }
 
         return SumObject<T>(input.Cast<object?>());
     }
 
-    /// <summary>Sum of a non-empty object-path collection; see the class remarks.</summary>
+    /// <summary>
+    /// Sum of a non-empty object-path collection; see the class remarks. When the running <see cref="decimal"/> sum overflows, the elements
+    /// are added again exactly, and only an exact sum that does not fit <typeparamref name="T"/> throws.
+    /// </summary>
     private static T? SumObject<T>(IEnumerable<object?> input)
-        => NumberTarget<T>.IsDecimal && TrySumDecimal(input, out var sum, out _, out _) ? FromDecimal<T>(sum) : SumObjectDouble<T>(input);
+    {
+        if (NumberTarget<T>.IsDecimal)
+        {
+            if (TrySumDecimal(input, out var sum, out _, out var overflowed))
+            {
+                return FromDecimalResult<T>(sum);
+            }
+
+            if (overflowed && TryAddExactly(input, out var units, out _, out var scale))
+            {
+                return DecimalUnits.TryDivide(units, 1, scale, out var exact) ? FromDecimalResult<T>(exact) : throw ResultOverflow<T>();
+            }
+        }
+
+        return SumObjectDouble<T>(input);
+    }
 
     /// <summary>The 8.3.3 sum: every element (null = 0) as <c>double</c>.</summary>
-    private static T? SumObjectDouble<T>(IEnumerable<object?> input) => input.Sum(static x => x.ParseImplement<double>()).ParseImplement<T?>();
+    private static T? SumObjectDouble<T>(IEnumerable<object?> input) => FromDoubleResult<T>(input.Sum(static x => x.ParseImplement<double>()));
 
     /// <summary>
     /// Average of the non-null elements of a typed collection that was not empty when checked; <c>default</c> when it has no elements
@@ -878,7 +1076,7 @@ internal static partial class YANMath
         {
             var sum = SumInt128(input!, out var count);
 
-            return count > 0 && TryFromInt128(DivideToEven(sum, count), out T value) ? value : default;
+            return count <= 0 ? default : TryFromInt128(DivideToEven(sum, count), out T value) ? value : throw ResultOverflow<T>();
         }
 
         if (IsBinaryFloatingPoint(kind))
@@ -891,7 +1089,7 @@ internal static partial class YANMath
         if (kind == NumberKind.Decimal)
         {
             return !TryAverageDecimal((IEnumerable<decimal>)(object)input, out var average, out var count) ? AverageObjectDouble<T>(input.Cast<object?>())
-                : count > 0 ? As<decimal, T>(Normalize(average))
+                : count > 0 ? As<decimal, T>(average)
                 : default;
         }
 
@@ -903,19 +1101,23 @@ internal static partial class YANMath
     {
         var values = input.Where(static x => x is not null);
 
-        return NumberTarget<T>.IsDecimal && TryAverageDecimal(values, out var average) ? FromDecimal<T>(average) : AverageObjectDouble<T>(values);
+        return NumberTarget<T>.IsDecimal && TryAverageDecimal(values, out var average) ? FromDecimalResult<T>(average) : AverageObjectDouble<T>(values);
     }
 
     /// <summary>The 8.3.3 average: the non-null elements as <c>double</c>; <c>default</c> when there are none.</summary>
     private static T? AverageObjectDouble<T>(IEnumerable<object?> input)
-        => TryAverage(input.Where(static x => x is not null).Select(static x => x.ParseImplement<double>()), out var average) ? average.ParseImplement<T?>() : default;
+        => TryAverage(input.Where(static x => x is not null).Select(static x => x.ParseImplement<double>()), out var average) ? FromDoubleResult<T>(average) : default;
 
     #endregion
 
     #region Rounding and powers
 
-    /// <summary><c>null</c> digits as given, otherwise parsed like 8.3.3 (<c>digits.ParseImplement&lt;int&gt;()</c>).</summary>
-    private static int? ParseDigits(object? digits) => digits is null ? null : digits.ParseImplement<int>();
+    /// <summary>
+    /// <c>null</c> digits as given, otherwise converted to <see cref="int"/> like an element of Min (<see cref="ConvertElement{T}"/>): a
+    /// fractional number is rounded half to even (8.x: rounded for a boxed number, floored for text), a number out of range throws
+    /// <see cref="OverflowException"/> (8.x: 0 digits), and anything else goes through <c>Parse</c> (unparsable text is 0 digits).
+    /// </summary>
+    private static int? ParseDigits(object? digits) => digits is null ? null : ConvertElement<int>(digits);
 
     /// <summary>Whether <see cref="Math.Round(double, int, MidpointRounding)"/> would accept the arguments (it throws for negative digits and undefined modes).</summary>
     private static bool IsValidRound(int? digits, MidpointRounding mode) => digits is not < 0 && mode is >= ToEven and <= ToPositiveInfinity;
@@ -1031,8 +1233,17 @@ internal static partial class YANMath
     /// <summary><see cref="decimal.Round(decimal, int, MidpointRounding)"/> for valid arguments (see <see cref="IsValidRound"/>); more than 28 digits means 28.</summary>
     private static decimal RoundDecimal(decimal value, int? digits, MidpointRounding mode) => digits is int places ? decimal.Round(value, Math.Min(places, 28), mode) : decimal.Round(value, mode);
 
-    /// <summary>The 8.3.3 power: the input as <c>double</c>, <see cref="Math.Pow(double, double)"/>, the result converted to <typeparamref name="T"/>.</summary>
-    private static T? PowDouble<T>(object? input, double exponent) => Math.Pow(input.ParseImplement<double>(), exponent).ParseImplement<T?>();
+    /// <summary>
+    /// The 8.3.3 power: the input as <c>double</c>, <see cref="Math.Pow(double, double)"/>, the result converted to <typeparamref name="T"/>
+    /// (<see cref="FromDoubleResult{T}"/>). For an integer or <see cref="decimal"/> target, zero to a negative power throws
+    /// <see cref="ArgumentOutOfRangeException"/> (<c>double</c> gives infinity).
+    /// </summary>
+    private static T? PowDouble<T>(object? input, double exponent)
+    {
+        var value = input.ParseImplement<double>();
+
+        return NumberTarget<T>.IsDecimal && value == 0 && exponent < 0 ? throw UndefinedResult<T>() : FromDoubleResult<T>(Math.Pow(value, exponent));
+    }
 
     /// <summary>Whether <paramref name="exponent"/> is a whole number that <see cref="int"/> can hold.</summary>
     private static bool IsWholeExponent(double exponent, out int whole)
@@ -1146,17 +1357,17 @@ internal static partial class YANMath
     #region Unary dispatch
 
     /// <summary>
-    /// A function that is inherently <c>double</c> (Sqrt, Sin, Log, ...): computed directly for a <see cref="float"/>/<see cref="double"/>
-    /// <typeparamref name="T"/>, and through the 8.3.3 object path for every other type.
+    /// A function that is inherently <c>double</c> (Sin, Exp, ...): computed directly for a <see cref="float"/>/<see cref="double"/>
+    /// <typeparamref name="T"/>, and through the object path for every other type.
     /// </summary>
     private static T? Unary<T>(T? input, Func<double, double> function)
         => input is null ? input : IsBinaryFloatingPoint(KindOf<T>()) ? FromDouble<T>(function(ToDouble(input))) : UnaryObject<T>(input, function);
 
-    /// <summary>The 8.3.3 computation: the input as <c>double</c>, the result converted to <typeparamref name="T"/>.</summary>
-    private static T? UnaryObject<T>(object? input, Func<double, double> function) => input is null ? default : function(input.ParseImplement<double>()).ParseImplement<T?>();
+    /// <summary>The 8.3.3 computation: the input as <c>double</c>, the result converted to <typeparamref name="T"/> (<see cref="FromDoubleResult{T}"/>).</summary>
+    private static T? UnaryObject<T>(object? input, Func<double, double> function) => input is null ? default : FromDoubleResult<T>(function(input.ParseImplement<double>()));
 
     /// <summary>
-    /// Truncate, Ceiling, Floor and Abs of a typed value: identity for integers (Abs: exact, out of range = <c>default</c>),
+    /// Truncate, Ceiling, Floor and Abs of a typed value: identity for integers (Abs: exact, out of range = <see cref="OverflowException"/>),
     /// <see cref="decimal"/> natively, <see cref="float"/>/<see cref="double"/> in <c>double</c>, other types through the object path.
     /// </summary>
     private static T? Exact<T>(T? input, Func<double, double> function, Func<decimal, decimal> decimalFunction, bool abs)
@@ -1168,9 +1379,9 @@ internal static partial class YANMath
 
         var kind = KindOf<T>();
 
-        return IsInteger(kind) ? abs ? TryFromInt128(Int128.Abs(ToInt128(input)), out T value) ? value : default : input
+        return IsInteger(kind) ? abs ? TryFromInt128(Int128.Abs(ToInt128(input)), out T value) ? value : throw ResultOverflow<T>() : input
             : IsBinaryFloatingPoint(kind) ? FromDouble<T>(function(ToDouble(input)))
-            : kind == NumberKind.Decimal ? As<decimal, T>(Normalize(decimalFunction(As<T, decimal>(input))))
+            : kind == NumberKind.Decimal ? As<decimal, T>(decimalFunction(As<T, decimal>(input)))
             : ExactObject<T>(input, function, decimalFunction);
     }
 
@@ -1178,9 +1389,265 @@ internal static partial class YANMath
     private static T? ExactObject<T>(object? input, Func<double, double> function, Func<decimal, decimal> decimalFunction)
         => input is null ? default
         : !NumberTarget<T>.IsDecimal ? UnaryObject<T>(input, function)
-        : IsDoubleOrFloat(input, out var value) && TryToWholeDecimal(function(value), out var whole) ? whole.ParseImplement<T?>()
-        : TryToDecimal(input, out var number) ? FromDecimal<T>(decimalFunction(number))
+        : IsDoubleOrFloat(input, out var value) && TryToWholeDecimal(function(value), out var whole) ? FromDecimalResult<T>(whole)
+        : TryToDecimal(input, out var number) ? FromDecimalResult<T>(decimalFunction(number))
         : UnaryObject<T>(input, function);
+
+    /// <summary>
+    /// Sqrt on the object path. For an integer target the result is floored exactly (since 9.0; 8.x rounded the <c>double</c> square root,
+    /// so 15 gave 4): ⌊√x⌋ is the integer square root of ⌊x⌋, also for a fractional x, so <c>ulong.MaxValue</c> gives 4294967295, which the
+    /// <c>double</c> square root (4294967296) misses. A negative input throws <see cref="ArgumentOutOfRangeException"/>. Every other target
+    /// takes <see cref="UnaryObject{T}"/>.
+    /// </summary>
+    private static T? SqrtObject<T>(object? input)
+    {
+        if (input is null)
+        {
+            return default;
+        }
+
+        if (!NumberTarget<T>.IsInteger)
+        {
+            return UnaryObject<T>(input, Math.Sqrt);
+        }
+
+        if (!TryGetRational(input, out var numerator, out var denominator))
+        {
+            // NaN and negative infinity have no real square root; positive infinity does not fit
+            throw double.IsPositiveInfinity(input.ParseImplement<double>()) ? ResultOverflow<T>() : UndefinedResult<T>();
+        }
+
+        return numerator.Sign < 0 ? throw UndefinedResult<T>() : FromBigIntegerResult<T>(IntegerSqrt(BigInteger.Divide(numerator, denominator)));
+    }
+
+    /// <summary>
+    /// Log (<paramref name="fixedBase"/> 0: in <paramref name="baseValue"/>, natural when it is <c>null</c>), Log10 and Log2 on the object path.
+    /// For an integer or <see cref="decimal"/> target, zero, a negative input, NaN and an invalid base (zero, negative, 1, NaN or infinite)
+    /// throw <see cref="ArgumentOutOfRangeException"/> (8.x: <c>default</c>). For an integer target the result is floored exactly (since 9.0;
+    /// 8.x rounded the <c>double</c> logarithm, so <c>6.Log2()</c> was 3): by the bit length for Log2 of an integer (as
+    /// <see cref="BitOperations.Log2(ulong)"/>), otherwise by comparing exact powers of a rational base with the input (Log10 of 1000 is 3,
+    /// where <c>Math.Log(1000, 10)</c> is 2.9999999999999996); the natural logarithm has no exact form and is floored from its <c>double</c> value.
+    /// </summary>
+    private static T? LogObject<T>(object? input, object? baseValue, int fixedBase)
+    {
+        if (input is null)
+        {
+            return default;
+        }
+
+        if (!NumberTarget<T>.IsDecimal)
+        {
+            return FromDoubleResult<T>(LogDouble(input.ParseImplement<double>(), baseValue, fixedBase));
+        }
+
+        if (!TryGetRational(input, out var numerator, out var denominator))
+        {
+            throw double.IsPositiveInfinity(input.ParseImplement<double>()) ? ResultOverflow<T>() : UndefinedResult<T>();
+        }
+
+        if (numerator.Sign <= 0)
+        {
+            throw UndefinedResult<T>();
+        }
+
+        if (!NumberTarget<T>.IsInteger)
+        {
+            return FromDoubleResult<T>(LogDouble(input.ParseImplement<double>(), baseValue, fixedBase));
+        }
+
+        if (fixedBase == 0 && baseValue is null)
+        {
+            return FromBigIntegerResult<T>(new BigInteger(Math.Floor(BigInteger.Log(numerator) - BigInteger.Log(denominator))));
+        }
+
+        BigInteger baseNumerator = fixedBase;
+        BigInteger baseDenominator = BigInteger.One;
+
+        if (fixedBase == 0 && (!TryGetRational(baseValue, out baseNumerator, out baseDenominator) || baseNumerator.Sign <= 0 || baseNumerator == baseDenominator))
+        {
+            throw UndefinedResult<T>(nameof(baseValue));
+        }
+
+        return FromBigIntegerResult<T>(FloorLog(numerator, denominator, baseNumerator, baseDenominator));
+    }
+
+    /// <summary>The <c>double</c> logarithm of <see cref="LogObject{T}"/> (the 8.3.3 computation).</summary>
+    private static double LogDouble(double value, object? baseValue, int fixedBase) => fixedBase switch
+    {
+        2 => Math.Log2(value),
+        10 => Math.Log10(value),
+        _ => baseValue is null ? Math.Log(value) : Math.Log(value, baseValue.ParseImplement<double>())
+    };
+
+    /// <summary>
+    /// ILogB on the object path. For an integer or <see cref="decimal"/> target it is ⌊log2 |x|⌋, exact also for integers above 2^53, which
+    /// the <c>double</c> conversion can round up to the next power of two; zero and NaN throw <see cref="ArgumentOutOfRangeException"/>
+    /// (<see cref="Math.ILogB(double)"/> returns <see cref="int.MinValue"/> and <see cref="int.MaxValue"/> for them), infinity
+    /// <see cref="OverflowException"/>. Every other target gets <see cref="Math.ILogB(double)"/>, as in 8.x.
+    /// </summary>
+    private static T? ILogBObject<T>(object? input)
+    {
+        if (input is null)
+        {
+            return default;
+        }
+
+        if (!NumberTarget<T>.IsDecimal)
+        {
+            return FromDoubleResult<T>(Math.ILogB(input.ParseImplement<double>()));
+        }
+
+        if (!TryGetRational(input, out var numerator, out var denominator))
+        {
+            throw double.IsInfinity(input.ParseImplement<double>()) ? ResultOverflow<T>() : UndefinedResult<T>();
+        }
+
+        return numerator.IsZero ? throw UndefinedResult<T>() : FromBigIntegerResult<T>(FloorLog(BigInteger.Abs(numerator), denominator, 2, BigInteger.One));
+    }
+
+    #endregion
+
+    #region Exact integer roots and logarithms
+
+    /// <summary>
+    /// The exact value of <paramref name="input"/> as <paramref name="numerator"/> / <paramref name="denominator"/> (denominator positive):
+    /// the <see cref="decimal"/> value of <see cref="TryToDecimal(object, out decimal, bool)"/> when it has one (a <c>double</c> through its
+    /// shortest round-trip text, so 0.1 is 1/10), otherwise the exact binary value of its <c>double</c> parse. <c>false</c> for NaN and infinity.
+    /// </summary>
+    private static bool TryGetRational(object? input, out BigInteger numerator, out BigInteger denominator)
+    {
+        if (TryToDecimal(input, out var number))
+        {
+            Span<int> bits = stackalloc int[4];
+
+            _ = decimal.GetBits(number, bits);
+
+            var mantissa = (BigInteger)((UInt128)(uint)bits[2] << 64 | (UInt128)(uint)bits[1] << 32 | (uint)bits[0]);
+
+            numerator = bits[3] < 0 ? -mantissa : mantissa;
+            denominator = BigInteger.Pow(10, (bits[3] >> 16) & 0xFF);
+
+            return true;
+        }
+
+        var value = input.ParseImplement<double>();
+
+        if (!double.IsFinite(value))
+        {
+            numerator = denominator = default;
+
+            return false;
+        }
+
+        var raw = BitConverter.DoubleToInt64Bits(value);
+        var exponent = (int)((raw >> 52) & 0x7FF);
+        var significand = raw & 0xFFFFFFFFFFFFFL;
+
+        if (exponent == 0)
+        {
+            exponent = 1;
+        }
+        else
+        {
+            significand |= 1L << 52;
+        }
+
+        // value = significand × 2^(exponent - 1075)
+        exponent -= 1075;
+        numerator = exponent > 0 ? (BigInteger)significand << exponent : significand;
+        denominator = exponent < 0 ? BigInteger.One << -exponent : BigInteger.One;
+
+        if (raw < 0)
+        {
+            numerator = -numerator;
+        }
+
+        return true;
+    }
+
+    /// <summary>⌊√<paramref name="value"/>⌋ for a non-negative <paramref name="value"/>, exactly.</summary>
+    private static BigInteger IntegerSqrt(BigInteger value)
+    {
+        if (value <= ulong.MaxValue)
+        {
+            var number = (ulong)value;
+            var root = (ulong)Math.Sqrt(number);
+
+            // the double square root is at most one off; correct it in 128 bits
+            while ((UInt128)root * root > number)
+            {
+                root--;
+            }
+
+            while ((UInt128)(root + 1) * (root + 1) <= number)
+            {
+                root++;
+            }
+
+            return root;
+        }
+
+        // Newton's method from a power of two above the root decreases monotonically to ⌊√value⌋
+        var x = BigInteger.One << (int)((value.GetBitLength() + 1) / 2);
+
+        while (true)
+        {
+            var y = (x + (value / x)) >> 1;
+
+            if (y >= x)
+            {
+                return x;
+            }
+
+            x = y;
+        }
+    }
+
+    /// <summary>
+    /// ⌊log_b x⌋ for x = <paramref name="numerator"/> / <paramref name="denominator"/> &gt; 0 and b = <paramref name="baseNumerator"/> /
+    /// <paramref name="baseDenominator"/> &gt; 0, b ≠ 1: the <c>double</c> estimate corrected by comparing exact powers of b with x. An
+    /// estimate beyond ±4096 (a base very close to 1) is used as it is, since its powers would be too large to compare.
+    /// </summary>
+    private static BigInteger FloorLog(BigInteger numerator, BigInteger denominator, BigInteger baseNumerator, BigInteger baseDenominator)
+    {
+        if (baseNumerator < baseDenominator)
+        {
+            // log_b x = log_(1/b) (1/x)
+            (numerator, denominator) = (denominator, numerator);
+            (baseNumerator, baseDenominator) = (baseDenominator, baseNumerator);
+        }
+
+        if (baseDenominator.IsOne && baseNumerator == 2 && denominator.IsOne)
+        {
+            return numerator <= ulong.MaxValue ? BitOperations.Log2((ulong)numerator) : (long)numerator.GetBitLength() - 1;
+        }
+
+        var estimate = Math.Floor((BigInteger.Log(numerator) - BigInteger.Log(denominator)) / (BigInteger.Log(baseNumerator) - BigInteger.Log(baseDenominator)));
+
+        if (!(Math.Abs(estimate) <= 4096))
+        {
+            return new BigInteger(estimate);
+        }
+
+        var k = (int)estimate;
+
+        while (!IsPowerAtMost(k))
+        {
+            k--;
+        }
+
+        while (IsPowerAtMost(k + 1))
+        {
+            k++;
+        }
+
+        return k;
+
+        // b^k <= x
+        bool IsPowerAtMost(int power) => power >= 0
+            ? BigInteger.Pow(baseNumerator, power) * denominator <= numerator * BigInteger.Pow(baseDenominator, power)
+            : BigInteger.Pow(baseDenominator, -power) * denominator <= numerator * BigInteger.Pow(baseNumerator, -power);
+    }
 
     #endregion
 }
