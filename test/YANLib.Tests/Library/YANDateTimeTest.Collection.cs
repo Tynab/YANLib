@@ -49,9 +49,9 @@ public partial class YANDateTimeTest
         // Assert
         Assert.NotNull(result);
         Assert.Equal(3, result.Length);
-        Assert.Equal(1, result[0]);
+        Assert.Equal(52, result[0]);
         Assert.Equal(24, result[1]);
-        Assert.Equal(53, result[2]);
+        Assert.Equal(52, result[2]);
     }
 
     [Fact]
@@ -71,9 +71,9 @@ public partial class YANDateTimeTest
         // Assert
         Assert.NotNull(result);
         Assert.Equal(3, result.Length);
-        Assert.Equal(1, result[0]);
+        Assert.Equal(52, result[0]);
         Assert.Equal(0, result[1]);
-        Assert.Equal(53, result[2]);
+        Assert.Equal(52, result[2]);
     }
 
     [Fact]
@@ -85,9 +85,9 @@ public partial class YANDateTimeTest
         // Assert
         Assert.NotNull(result);
         Assert.Equal(3, result.Length);
-        Assert.Equal(1, result[0]);
+        Assert.Equal(52, result[0]);
         Assert.Equal(24, result[1]);
-        Assert.Equal(53, result[2]);
+        Assert.Equal(52, result[2]);
     }
 
     [Fact]
@@ -102,9 +102,9 @@ public partial class YANDateTimeTest
         // Assert
         Assert.NotNull(result);
         Assert.Equal(3, result.Length);
-        Assert.Equal(1, result[0]);
+        Assert.Equal(52, result[0]);
         Assert.Equal(24, result[1]);
-        Assert.Equal(53, result[2]);
+        Assert.Equal(52, result[2]);
     }
 
     [Fact]
@@ -136,7 +136,7 @@ public partial class YANDateTimeTest
         // Assert
         Assert.NotNull(result);
         Assert.Equal(2, result.Length);
-        Assert.Equal("1", result[0]);
+        Assert.Equal("52", result[0]);
         Assert.Equal("24", result[1]);
     }
 
@@ -156,7 +156,7 @@ public partial class YANDateTimeTest
         // Assert
         Assert.NotNull(result);
         Assert.Equal(2, result.Length);
-        Assert.Equal(1.0, result[0]);
+        Assert.Equal(52.0, result[0]);
         Assert.Equal(24.0, result[1]);
     }
 

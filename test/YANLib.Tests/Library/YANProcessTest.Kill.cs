@@ -574,7 +574,7 @@ public partial class YANProcessTest
     }
 
     [Fact]
-    public async Task KillAllProcessesByName_PathWithExtension_KillsProcessNamedWithoutExtension_Process()
+    public async Task KillAllProcessesByName_PathWithExtension_DoesNotKillProcessWhoseModuleHasNoExtension_Process()
     {
         // Arrange
         using var sleepers = new SleepProcesses();
@@ -587,11 +587,99 @@ public partial class YANProcessTest
         var name = SleepProcesses.UniqueName();
         using var process = sleepers.Start(name);
 
-        // Act (like passing Assembly.Location of an app whose apphost has the assembly's name)
+        // Act (8.x killed every process named name; 9.0 matches a path against the main module path, which is Directory/name)
         await Path.Combine(sleepers.Directory, $"{name}.dll").KillAllProcessesByName();
 
         // Assert
+        Assert.True(SleepProcesses.IsRunning(process.Id, name));
+    }
+
+    [Fact]
+    public async Task KillAllProcessesByName_FullPath_KillsProcessStartedFromThatPath_Process()
+    {
+        // Arrange
+        using var sleepers = new SleepProcesses();
+
+        if (!sleepers.IsSupported)
+        {
+            return;
+        }
+
+        var name = SleepProcesses.UniqueName();
+        using var process = sleepers.Start(name);
+
+        // Act
+        await Path.Combine(sleepers.Directory, name).KillAllProcessesByName();
+
+        // Assert
         Assert.True(process.WaitForExit(ExitTimeout));
+    }
+
+    [Fact]
+    public async Task KillAllProcessesByName_RelativePath_KillsProcessStartedFromThatPath_Process()
+    {
+        // Arrange
+        using var sleepers = new SleepProcesses();
+
+        if (!sleepers.IsSupported)
+        {
+            return;
+        }
+
+        var name = SleepProcesses.UniqueName();
+        using var process = sleepers.Start(name);
+        var relativePath = Path.GetRelativePath(Environment.CurrentDirectory, Path.Combine(sleepers.Directory, name));
+
+        // Act
+        await relativePath.KillAllProcessesByName();
+
+        // Assert
+        Assert.True(process.WaitForExit(ExitTimeout));
+    }
+
+    [Fact]
+    public async Task KillAllProcessesByName_PathInAnotherDirectory_LeavesProcessWithSameNameRunning_Process()
+    {
+        // Arrange
+        using var sleepers = new SleepProcesses();
+        using var others = new SleepProcesses();
+
+        if (!sleepers.IsSupported)
+        {
+            return;
+        }
+
+        var name = SleepProcesses.UniqueName();
+        using var process = sleepers.Start(name);
+        using var other = others.Start(name);
+
+        // Act
+        await Path.Combine(others.Directory, name).KillAllProcessesByName();
+
+        // Assert
+        Assert.True(other.WaitForExit(ExitTimeout));
+        Assert.True(SleepProcesses.IsRunning(process.Id, name));
+    }
+
+    [Fact]
+    public async Task KillAllProcessesByName_PathOfNoProcess_DoesNothing_Process()
+    {
+        // Arrange
+        using var sleepers = new SleepProcesses();
+
+        if (!sleepers.IsSupported)
+        {
+            return;
+        }
+
+        var name = SleepProcesses.UniqueName();
+        using var process = sleepers.Start(name);
+
+        // Act
+        await Path.Combine(sleepers.Directory, "missing", name).KillAllProcessesByName();
+
+        // Assert
+        Assert.True(SleepProcesses.IsRunning(process.Id, name));
     }
 
     [Fact]
@@ -663,7 +751,7 @@ public partial class YANProcessTest
     }
 
     [Fact]
-    public async Task KillAndDispose_OneProcessFails_KillsTheOthersDisposesAllAndRethrowsFirstFailure_Process()
+    public async Task KillAndDispose_OneProcessFails_KillsTheOthersDisposesAllAndRethrowsThatFailure_Process()
     {
         // Arrange
         using var sleepers = new SleepProcesses();
@@ -695,6 +783,23 @@ public partial class YANProcessTest
         {
             // The process no longer exists.
         }
+    }
+
+    [Fact]
+    public async Task KillAndDispose_SeveralProcessesFail_ThrowsAggregateExceptionWithEachFailure_Process()
+    {
+        // Arrange (a Process that was never started has no Id: reading it throws InvalidOperationException)
+        var failing1 = new DisposeTrackingProcess();
+        var failing2 = new DisposeTrackingProcess();
+
+        // Act
+        var exception = await Assert.ThrowsAsync<AggregateException>(() => new Process[] { failing1, failing2 }.KillAndDispose());
+
+        // Assert
+        Assert.Equal(2, exception.InnerExceptions.Count);
+        Assert.All(exception.InnerExceptions, static x => Assert.IsType<InvalidOperationException>(x));
+        Assert.True(failing1.IsDisposed);
+        Assert.True(failing2.IsDisposed);
     }
 
     [Fact]
@@ -781,6 +886,58 @@ public partial class YANProcessTest
             await parentName.KillAllProcessesByName(entireProcessTree: false);
 
             // Assert (the child is killed by the fixture afterwards)
+            Assert.True(parent.WaitForExit(ExitTimeout));
+            Assert.True(SleepProcesses.IsRunning(childId, childName), sleepers.Diagnostics());
+        }
+    }
+
+    [Fact]
+    public async Task KillAllProcessesByName_DefaultOverload_KillsWithoutTreeAndLeavesChildRunning_Process()
+    {
+        // Arrange
+        using var sleepers = new SleepProcesses();
+
+        if (!sleepers.IsShellSupported)
+        {
+            return;
+        }
+
+        var parentName = SleepProcesses.UniqueName("yp");
+        var childName = SleepProcesses.UniqueName("yc");
+        var (parent, childId) = sleepers.StartParentWithChild(parentName, childName);
+
+        using (parent)
+        {
+            // Act (8.x killed the entire tree here)
+            await parentName.KillAllProcessesByName();
+
+            // Assert (the child is killed by the fixture afterwards)
+            Assert.True(parent.WaitForExit(ExitTimeout));
+            Assert.True(SleepProcesses.IsRunning(childId, childName), sleepers.Diagnostics());
+        }
+    }
+
+    [Fact]
+    public async Task KillAllProcessesByNames_DefaultOverload_KillsWithoutTreeAndLeavesChildRunning_ProcessCollection()
+    {
+        // Arrange
+        using var sleepers = new SleepProcesses();
+
+        if (!sleepers.IsShellSupported)
+        {
+            return;
+        }
+
+        var parentName = SleepProcesses.UniqueName("yp");
+        var childName = SleepProcesses.UniqueName("yc");
+        var (parent, childId) = sleepers.StartParentWithChild(parentName, childName);
+
+        using (parent)
+        {
+            // Act
+            await new[] { parentName }.KillAllProcessesByNames();
+
+            // Assert
             Assert.True(parent.WaitForExit(ExitTimeout));
             Assert.True(SleepProcesses.IsRunning(childId, childName), sleepers.Diagnostics());
         }

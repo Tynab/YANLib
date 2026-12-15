@@ -1,51 +1,13 @@
-﻿using static System.Linq.Enumerable;
-using static System.Math;
-
-namespace YANLib.Implementation;
+﻿namespace YANLib.Implementation;
 
 internal static partial class YANRandom
 {
-    internal static IEnumerable<T> GenerateRandomsImplement<T>(this IEnumerable<object?>? input, object? size = null, bool allowDuplicates = true) where T : unmanaged
+    // The input is read once: each element is parsed to T (as GenerateRandom<T>(IEnumerable<object?>) parses its pick), then the
+    // elements are drawn as GenerateRandomsImplement(IEnumerable<T>) draws them.
+    internal static T[] GenerateRandomsImplement<T>(this IEnumerable<object?>? input, object? size = null, bool allowDuplicates = true) where T : unmanaged
     {
-        var n = size.ParseImplement<uint>().ParseImplement<int>();
+        var n = GetSize(size);
 
-        if (input.IsNullEmptyImplement() || n.IsDefaultImplement())
-        {
-            yield break;
-        }
-
-        var list = input as IList<object?> ?? [.. input];
-
-        if (allowDuplicates)
-        {
-            if (n < 1000)
-            {
-                for (var i = 0; i < n; i++)
-                {
-                    yield return list.GenerateRandomImplement<T>();
-                }
-            }
-            else
-            {
-                foreach (var x in Range(0, n).AsParallel().Select(_ => list.GenerateRandomImplement<T>()))
-                {
-                    yield return x;
-                }
-            }
-        }
-        else
-        {
-            var m = Min(n, list.Count);
-            var pool = list.ToListImplement<T>();
-
-            for (var i = 0; i < m; i++)
-            {
-                var idx = GenerateRandomImplement<int>(0, pool.Count);
-
-                yield return pool[idx];
-
-                pool.RemoveAt(idx);
-            }
-        }
+        return input is null || n is 0 ? [] : DrawFrom([.. input.Select(static x => x.ParseImplement<T>())], n, allowDuplicates);
     }
 }

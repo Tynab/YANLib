@@ -6,7 +6,7 @@ internal static partial class YANUnmanaged
     internal static T? ParseImplement<T>(this object? input) => input.ParseWithImplement<T>(null);
 
     /// <param name="input">The object to parse.</param>
-    /// <param name="provider">The culture for every culture-dependent step; <c>null</c> keeps the 8.3.3 behaviour (current culture).</param>
+    /// <param name="provider">The culture for every culture-dependent step; <c>null</c> means the invariant culture (since 9.0; before, the current culture).</param>
     internal static T? ParseWithImplement<T>(this object? input, IFormatProvider? provider)
     {
         if (input is null)
@@ -41,7 +41,7 @@ internal static partial class YANUnmanaged
                 input = text;
             }
 
-            return TryChangeType(input, ParseCache<T>.Target, ParseCache<T>.Kind, ParseCache<T>.FloorFractions, provider, out var result) && result is T value ? value : default;
+            return TryChangeType(input, ParseCache<T>.Target, ParseCache<T>.Kind, provider, out var result) && result is T value ? value : default;
         }
     }
 }

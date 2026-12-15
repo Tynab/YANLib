@@ -49,20 +49,23 @@ public partial class YANProcessTest
     [Fact]
     public async Task KillAllProcessesByName_ValidProcessName_KillsProcess_Process()
     {
-        // Arrange
-        var processName = "notepad";
+        // Arrange (a renamed copy of /bin/sleep on Linux; elsewhere the test has nothing to run)
+        using var sleepers = new SleepProcesses();
 
-        try
+        if (!sleepers.IsSupported)
         {
-            var process = Process.Start("notepad.exe");
-
-            if (process is not null)
-            {
-                // Act
-                await processName.KillAllProcessesByName();
-            }
+            return;
         }
-        catch { }
+
+        var name = SleepProcesses.UniqueName();
+        using var process = sleepers.Start(name);
+
+        // Act
+        await name.KillAllProcessesByName();
+
+        // Assert
+        Assert.True(process.WaitForExit(ExitTimeout));
+        Assert.True(process.HasExited);
     }
 
     #endregion

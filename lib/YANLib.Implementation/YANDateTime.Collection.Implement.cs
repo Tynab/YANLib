@@ -1,12 +1,11 @@
 ﻿using static System.Linq.Enumerable;
-using static System.Threading.Tasks.Parallel;
 
 namespace YANLib.Implementation;
 
 internal static partial class YANDateTime
 {
     internal static IEnumerable<int>? GetWeekOfYearsImplement<T>(this IEnumerable<T?>? input)
-        => input.IsNullEmptyImplement() ? default : input.Select(static x => x.GetWeekOfYearImplement());
+        => input.TryStartSinglePassImplement(out var source) ? source.Select(static x => x.GetWeekOfYearImplement()) : default;
 
     internal static IEnumerable<T?>? GetWeekOfYearsImplement<T>(this System.Collections.IEnumerable? input) => input is null ? default : input.Cast<object?>().GetWeekOfYearsImplement<T>();
 
@@ -17,19 +16,22 @@ internal static partial class YANDateTime
             return;
         }
 
-        if (input.Count < 1_000)
-        {
-            for (var i = 0; i < input.Count; i++)
-            {
-                input[i] = input[i].ChangeTimeZoneImplement(tzSrc, tzDst);
-            }
-        }
-        else
-        {
-            _ = For(0, input.Count, i => input[i] = input[i].ChangeTimeZoneImplement(tzSrc, tzDst));
-        }
+        var source = TimeZoneArgument.From(tzSrc);
+        var destination = TimeZoneArgument.From(tzDst);
+
+        ConvertInPlace(input, x => ConvertCore(x, source, destination));
     }
 
     internal static IEnumerable<DateTime>? ChangeTimeZonesImplement(this IEnumerable<DateTime>? input, object? tzSrc = null, object? tzDst = null)
-        => input.IsNullEmptyImplement() ? input : input.Select(x => x.ChangeTimeZoneImplement(tzSrc, tzDst));
+    {
+        if (!input.TryStartSinglePassImplement(out var elements))
+        {
+            return input;
+        }
+
+        var source = TimeZoneArgument.From(tzSrc);
+        var destination = TimeZoneArgument.From(tzDst);
+
+        return elements.Select(x => ConvertCore(x, source, destination));
+    }
 }

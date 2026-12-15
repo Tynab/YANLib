@@ -40,7 +40,7 @@ public partial class YANDateTimeTest
         var result = input.GetWeekOfYear<int>();
 
         // Assert
-        Assert.Equal(1, result);
+        Assert.Equal(52, result);
     }
 
     [Fact]
@@ -66,7 +66,7 @@ public partial class YANDateTimeTest
         var result = input.GetWeekOfYear<string>();
 
         // Assert
-        Assert.Equal("53", result);
+        Assert.Equal("52", result);
     }
 
     [Fact]

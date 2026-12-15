@@ -406,27 +406,31 @@ public partial class YANUnmanagedTest
         Assert.Equal(1.5, results.Double);
         Assert.Equal(1.5, results.NullableDouble);
         Assert.Equal("1.5", results.Text);
-        Assert.Equal(15, results.ExistingDouble);
-        Assert.Equal("1,5", results.ExistingText);
+        Assert.Equal(1.5, results.ExistingDouble);
+        Assert.Equal("1.5", results.ExistingText);
     }
 
     [Fact]
-    public void ParseWith_FractionalStringForInteger_FloorsLikeParse_Nullable()
+    public void ParseWith_FractionalStringForInteger_FailsLikeParse_Nullable()
     {
-        // Act (one-argument semantics: a non-nullable integer target floors, a nullable one returns null)
+        // Act (since 9.0 a fraction is a failed parse for every integer target; 8.x floored for a non-nullable one: 3, -4, and 37 under de-DE)
         var results = WithCulture(new CultureInfo("de-DE"), static () => new
         {
-            Floored = "3.7".ParseWith<int>(CultureInfo.InvariantCulture),
+            Plain = "3.7".ParseWith<int>(CultureInfo.InvariantCulture),
             Negative = "-3.5".ParseWith<long>(CultureInfo.InvariantCulture),
             Nullable = "3.7".ParseWith<int?>(CultureInfo.InvariantCulture),
+            German = "3,7".ParseWith<int>(CultureInfo.CurrentCulture),
+            GermanWhole = "3,0".ParseWith<int>(CultureInfo.CurrentCulture),
             Existing = "3.7".Parse<int>()
         });
 
-        // Assert (under de-DE '.' is the group separator, so the existing overload reads 37)
-        Assert.Equal(3, results.Floored);
-        Assert.Equal(-4L, results.Negative);
+        // Assert
+        Assert.Equal(0, results.Plain);
+        Assert.Equal(0L, results.Negative);
         Assert.Null(results.Nullable);
-        Assert.Equal(37, results.Existing);
+        Assert.Equal(0, results.German);
+        Assert.Equal(3, results.GermanWhole);
+        Assert.Equal(0, results.Existing);
     }
 
     [Theory]
@@ -450,7 +454,7 @@ public partial class YANUnmanagedTest
     }
 
     [Fact]
-    public void ParseWith_FormattableInput_UsesToStringWithProviderOnlyWhenProviderIsGiven_Nullable()
+    public void ParseWith_FormattableInput_UsesToStringWithProviderOrInvariantCulture_Nullable()
     {
         // Arrange
         object input = new FormattableEcho();
@@ -464,9 +468,9 @@ public partial class YANUnmanagedTest
             WithCurrent = input.ParseWith<string>(CultureInfo.CurrentCulture)
         });
 
-        // Assert (a null provider calls ToString(); a provider, even the current culture, calls IFormattable.ToString(null, provider))
-        Assert.Equal("plain", results.Existing);
-        Assert.Equal("plain", results.WithNull);
+        // Assert (IFormattable.ToString(null, provider), with the invariant culture for a null provider since 9.0; 8.x called ToString(): "plain")
+        Assert.Equal("formatted:", results.Existing);
+        Assert.Equal("formatted:", results.WithNull);
         Assert.Equal("formatted:", results.WithInvariant);
         Assert.Equal("formatted:de-DE", results.WithCurrent);
     }

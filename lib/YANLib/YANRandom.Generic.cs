@@ -21,6 +21,8 @@ public static partial class YANRandom
     /// <returns>A random value of type <typeparamref name="T"/> selected from the input collection, or the default value if the input is <c>null</c> or empty.</returns>
     /// <remarks>
     /// This method first parses the objects in the input collection to the specified type before selecting a random value.
+    /// Not cryptographically secure: do not use it for passwords, tokens, keys or other secrets; use
+    /// <see cref="System.Security.Cryptography.RandomNumberGenerator"/> for those.
     /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
@@ -34,6 +36,8 @@ public static partial class YANRandom
     /// <returns>A random value of type <typeparamref name="T"/> selected from the input array, or the default value if the input is <c>null</c> or empty.</returns>
     /// <remarks>
     /// This method provides a convenient way to select a random value from an array of objects without having to explicitly cast it to <see cref="IEnumerable{T}"/>.
+    /// Not cryptographically secure: do not use it for passwords, tokens, keys or other secrets; use
+    /// <see cref="System.Security.Cryptography.RandomNumberGenerator"/> for those.
     /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]

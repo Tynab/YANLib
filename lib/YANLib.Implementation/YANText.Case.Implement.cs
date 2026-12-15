@@ -235,7 +235,7 @@ internal static partial class YANText
     }
 
     private static IEnumerable<string?>? ConvertWordCases<TCase>(IEnumerable<string?>? input) where TCase : struct, IWordCase
-        => input.IsNullEmptyImplement() ? input : input.Select(static x => ConvertWordCase<TCase>(x));
+        => input.TryStartSinglePassImplement(out var source) ? source.Select(static x => ConvertWordCase<TCase>(x)) : input;
 
     #endregion
 

@@ -340,35 +340,91 @@ public partial class YANUnmanagedTest
     }
 
     [Fact]
-    public void Parse_BoxedFraction_RoundsHalfToEvenLikeConvert()
+    public void Parse_BoxedFraction_IsAFailedParse()
     {
-        // Act & Assert (unchanged 8.3.3 behaviour: boxed numbers go through Convert semantics)
-        Assert.Equal(4, ((object)3.7).Parse<int>());
-        Assert.Equal(2, ((object)2.5).Parse<int>());
-        Assert.Equal(4, ((object)3.5).Parse<int>());
-        Assert.Equal(-2, ((object)(-2.5)).Parse<int>());
-        Assert.Equal(2, ((object)2.5m).Parse<int>(-77));
+        // Act & Assert (since 9.0 a fractional value never converts to an integer type; 8.x rounded boxed numbers half to even: 4, 2, 4, -2, 2)
+        Assert.Equal(0, ((object)3.7).Parse<int>());
+        Assert.Equal(0, ((object)2.5).Parse<int>());
+        Assert.Equal(0, ((object)3.5f).Parse<int>());
+        Assert.Equal(0, ((object)(-2.5)).Parse<int>());
+        Assert.Equal(-77, ((object)2.5m).Parse<int>(-77));
+        Assert.Null(((object)2.5).Parse<int?>());
+        Assert.Equal(3, ((object)3.0).Parse<int>(-77));
+        Assert.Equal(3, ((object)3.00m).Parse<int?>());
+        Assert.Equal(-2L, ((object)(-2f)).Parse<long>());
     }
 
     [Fact]
-    public void Parse_FractionalString_FloorsOnlyWithoutDefaultValue()
+    public void Parse_FractionalString_IsAFailedParseForEveryOverload()
     {
         // Act
-        var (floored, negative, withDefault) = WithCulture(CultureInfo.InvariantCulture, static () => ("3.7".Parse<int>(), "-3.5".Parse<int>(), "3.5".Parse<int>(-77)));
+        var (plain, negative, withDefault, nullable, whole) = WithCulture(CultureInfo.InvariantCulture, static () => ("3.7".Parse<int>(), "-3.5".Parse<int>(), "3.5".Parse<int>(-77), "3.5".Parse<int?>(), "3.0".Parse<int>(-77)));
 
-        // Assert (unchanged 8.3.3 behaviour; the overload asymmetry is an open decision)
-        Assert.Equal(3, floored);
-        Assert.Equal(-4, negative);
+        // Assert (since 9.0, as the ROADMAP recommended; 8.x floored in the one-argument overload only: 3 and -4)
+        Assert.Equal(0, plain);
+        Assert.Equal(0, negative);
         Assert.Equal(-77, withDefault);
+        Assert.Null(nullable);
+        Assert.Equal(3, whole);
+    }
+
+    [Theory]
+    [InlineData("vi-VN")]
+    [InlineData("de-DE")]
+    public void Parse_UnderCommaDecimalCulture_UsesInvariantCulture(string culture)
+    {
+        // Act (8.x read the current culture: "1.5" was 15, "1,5" was 1.5, and 1.5 became "1,5")
+        var results = WithCulture(new CultureInfo(culture), static () => new
+        {
+            Dot = "1.5".Parse<double>(),
+            DotDefault = "1.5".Parse<double>(0d),
+            Comma = "1,5".Parse<double>(),
+            Decimal = "-2.25".Parse<decimal>(),
+            Float = "1e3".Parse<float>(),
+            Grouped = "1,000".Parse<int>(),
+            GroupedDecimal = "1,000.5".Parse<decimal>(-1m),
+            Text = 1.5.Parse<string>(),
+            DecimalText = 1234.5m.Parse<string>(),
+            Date = "12/13/2025".Parse<DateTime>(),
+            TimeSpan = "1.02:03:04.5".Parse<TimeSpan>(),
+            Collection = new object?[] { "1.5", "2,5" }.Parses<double>()?.ToList()
+        });
+
+        // Assert
+        Assert.Equal(1.5, results.Dot);
+        Assert.Equal(1.5, results.DotDefault);
+        Assert.Equal(0d, results.Comma);
+        Assert.Equal(-2.25m, results.Decimal);
+        Assert.Equal(1000f, results.Float);
+        Assert.Equal(0, results.Grouped);
+        Assert.Equal(-1m, results.GroupedDecimal);
+        Assert.Equal("1.5", results.Text);
+        Assert.Equal("1234.5", results.DecimalText);
+        Assert.Equal(new DateTime(2025, 12, 13), results.Date);
+        Assert.Equal(new TimeSpan(1, 2, 3, 4, 500), results.TimeSpan);
+        Assert.Equal([1.5, 0d], results.Collection);
     }
 
     [Fact]
-    public void Parse_RoundedValueOverflowsButFloorFits_ReturnsFloor()
+    public void Parse_NegativeEnumWithoutName_IsWrittenWithInvariantSign()
     {
-        // Act & Assert
-        Assert.Equal(int.MaxValue, ((object)2147483647.6).Parse<int>());
-        Assert.Equal(byte.MaxValue, ((object)255.5).Parse<byte>());
-        Assert.Equal(long.MaxValue, ((object)9223372036854775807.5m).Parse<long>());
+        // Act (sv-SE writes negative numbers with U+2212; Enum.ToString uses the current culture)
+        var (text, back) = WithCulture(new CultureInfo("sv-SE"), static () => (((object)(DayOfWeek)(-1)).Parse<string>(), ((object)(DayOfWeek)(-1)).Parse<DayOfWeek>()));
+
+        // Assert
+        Assert.Equal("-1", text);
+        Assert.Equal((DayOfWeek)(-1), back);
+    }
+
+    [Fact]
+    public void Parse_FractionNearMaxValue_IsAFailedParse()
+    {
+        // Act & Assert (8.x floored these to MaxValue when rounding overflowed)
+        Assert.Equal(0, ((object)2147483647.6).Parse<int>());
+        Assert.Equal(0, ((object)255.5).Parse<byte>());
+        Assert.Equal(0L, ((object)9223372036854775807.5m).Parse<long>());
+        Assert.Equal(int.MaxValue, ((object)2147483647.0).Parse<int>());
+        Assert.Equal(0, ((object)2147483648.0).Parse<int>());
     }
 
     [Fact]
@@ -388,11 +444,15 @@ public partial class YANUnmanagedTest
 
     // Integer targets floor the exact decimal value; 8.3.3 floored through double and lost digits past ~15
     [Theory]
-    [InlineData("2.9999999999999999", "int", 2)]
+    [InlineData("2.9999999999999999", "int", 0)]
     [InlineData("0.99999999999999999999", "byte", 0)]
-    [InlineData("12345678901234567.9", "long", 12345678901234567)]
-    [InlineData("-0.5", "long", -1)]
-    public void Parse_FractionalStringBeyondDoublePrecision_FloorsExactDecimal(string input, string target, long expected)
+    [InlineData("12345678901234567.9", "long", 0)]
+    [InlineData("-0.5", "long", 0)]
+    [InlineData("12345678901234567.000", "long", 12345678901234567)]
+    [InlineData("3.00000000000000000000000000001", "int", 0)]
+    [InlineData("3.0000000000000000000000000000000", "int", 3)]
+    [InlineData("-0.0", "byte", 0)]
+    public void Parse_FractionalStringBeyondDoublePrecision_FailsUnlessWhole(string input, string target, long expected)
     {
         // Act
         var result = WithCulture(CultureInfo.InvariantCulture, () => target switch
@@ -445,17 +505,19 @@ public partial class YANUnmanagedTest
     public void Parse_StringDefaultValueNotMatchingFormat_FallsBackToGeneralParse()
     {
         // Act (before 8.4.0 the string default was parsed with the format only, so these returned DateTime.MinValue)
-        var (iso, enumerableFormat, usDefault, ukDefault) = WithCulture(new CultureInfo("en-US"), static () => (
+        var (iso, enumerableFormat, usDefault, ukDefault, ukProvider) = WithCulture(new CultureInfo("en-US"), static () => (
             "bad".Parse<DateTime>("2025-01-01", "dd/MM/yyyy"),
             "bad".Parse<DateTime>("2025-01-01", new List<string?> { "dd/MM/yyyy" }),
             "bad".Parse<DateTime>("01/02/2025", "yyyyMMdd"),
-            WithCulture(new CultureInfo("en-GB"), static () => "bad".Parse<DateTime>("01/02/2025", "yyyyMMdd"))));
+            WithCulture(new CultureInfo("en-GB"), static () => "bad".Parse<DateTime>("01/02/2025", "yyyyMMdd")),
+            "bad".ParseWith<DateTime>(new CultureInfo("en-GB"), "01/02/2025", "yyyyMMdd")));
 
-        // Assert (the general parse uses the current culture)
+        // Assert (the general parse uses the invariant culture since 9.0, whatever the current culture; 8.x gave 1 February under en-GB)
         Assert.Equal(new DateTime(2025, 1, 1), iso);
         Assert.Equal(new DateTime(2025, 1, 1), enumerableFormat);
         Assert.Equal(new DateTime(2025, 1, 2), usDefault);
-        Assert.Equal(new DateTime(2025, 2, 1), ukDefault);
+        Assert.Equal(new DateTime(2025, 1, 2), ukDefault);
+        Assert.Equal(new DateTime(2025, 2, 1), ukProvider);
     }
 
     [Fact]
@@ -553,9 +615,10 @@ public partial class YANUnmanagedTest
         // Act
         var (with, existing) = WithCulture(new CultureInfo(culture), static () => ("1.5".ParseWith<double>(CultureInfo.InvariantCulture, 0d), "1.5".Parse<double>(0d)));
 
-        // Assert (the existing overload reads the current culture, where '.' is the group separator)
+        // Assert (since 9.0 the overload without a provider uses the invariant culture too; 8.x read the current culture, where '.' is the
+        // group separator, and returned 15)
         Assert.Equal(1.5, with);
-        Assert.Equal(15, existing);
+        Assert.Equal(1.5, existing);
     }
 
     [Fact]
@@ -565,35 +628,37 @@ public partial class YANUnmanagedTest
         var german = new CultureInfo("de-DE");
 
         // Act
-        var (number, grouped, existing) = WithCulture(CultureInfo.InvariantCulture, () => ("1,5".ParseWith<double>(german, 0d), "-1.234,5".ParseWith<decimal>(german, 0m), "1,5".Parse<double>(0d)));
+        var (number, plain, grouped, existing) = WithCulture(CultureInfo.InvariantCulture, () => ("1,5".ParseWith<double>(german, 0d), "-1234,5".ParseWith<decimal>(german, 0m), "-1.234,5".ParseWith<decimal>(german, 0m), "1,5".Parse<double>(0d)));
 
-        // Assert
+        // Assert (since 9.0 no thousands separators are accepted, also with a provider; 8.x read "1,5" as 15 under the invariant culture)
         Assert.Equal(1.5, number);
-        Assert.Equal(-1234.5m, grouped);
-        Assert.Equal(15, existing);
+        Assert.Equal(-1234.5m, plain);
+        Assert.Equal(0m, grouped);
+        Assert.Equal(0d, existing);
     }
 
     [Fact]
-    public void ParseWith_NullProvider_UsesCurrentCultureLikeParse()
+    public void ParseWith_NullProvider_UsesInvariantCultureLikeParse()
     {
         // Act
         var (withNull, existing, comma) = WithCulture(new CultureInfo("de-DE"), static () => ("1.5".ParseWith<double>(null, 0d), "1.5".Parse<double>(0d), "1,5".ParseWith<double>(null, 0d, (IEnumerable<string?>?)null)));
 
-        // Assert
+        // Assert (since 9.0 a null provider means the invariant culture, without thousands separators; 8.x read de-DE: 15 and 1.5)
         Assert.Equal(existing, withNull);
-        Assert.Equal(15, withNull);
-        Assert.Equal(1.5, comma);
+        Assert.Equal(1.5, withNull);
+        Assert.Equal(0d, comma);
     }
 
     [Fact]
     public void ParseWith_StringDefaultValue_IsParsedWithProvider()
     {
         // Act
-        var (with, existing) = WithCulture(new CultureInfo("de-DE"), static () => ("abc".ParseWith<double>(CultureInfo.InvariantCulture, "2.5"), "abc".Parse<double>("2.5")));
+        var (with, german, existing) = WithCulture(new CultureInfo("de-DE"), static () => ("abc".ParseWith<double>(CultureInfo.InvariantCulture, "2.5"), "abc".ParseWith<double>(CultureInfo.CurrentCulture, "2,5"), "abc".Parse<double>("2.5")));
 
-        // Assert
+        // Assert (8.x parsed the default of Parse with the current culture: 25)
         Assert.Equal(2.5, with);
-        Assert.Equal(25, existing);
+        Assert.Equal(2.5, german);
+        Assert.Equal(2.5, existing);
     }
 
     [Fact]
@@ -695,9 +760,9 @@ public partial class YANUnmanagedTest
         // Act
         var (with, withNull, existing) = WithCulture(new CultureInfo("vi-VN"), () => (input.ParseWith<long>(german, 0L), input.ParseWith<long>(null, 0L), input.Parse<long>(0L)));
 
-        // Assert (a null provider passes the current culture, as Convert.ChangeType(object, Type) does)
+        // Assert (a null provider passes the invariant culture since 9.0; 8.x passed the current culture, as Convert.ChangeType(object, Type) does)
         Assert.Equal(ProviderEchoConvertible.Code(german), with);
-        Assert.Equal(ProviderEchoConvertible.Code(new CultureInfo("vi-VN")), withNull);
+        Assert.Equal(ProviderEchoConvertible.Code(CultureInfo.InvariantCulture), withNull);
         Assert.Equal(withNull, existing);
     }
 

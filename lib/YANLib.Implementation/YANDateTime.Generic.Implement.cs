@@ -1,6 +1,4 @@
-﻿using static System.Globalization.DateTimeFormatInfo;
-
-namespace YANLib.Implementation;
+﻿namespace YANLib.Implementation;
 
 internal static partial class YANDateTime
 {
@@ -8,7 +6,7 @@ internal static partial class YANDateTime
     {
         var dt = input is DateTime d ? d : input.ParseImplement<DateTime?>();
 
-        return dt.HasValue ? CurrentInfo.Calendar.GetWeekOfYear(dt.Value, CurrentInfo.CalendarWeekRule, CurrentInfo.FirstDayOfWeek).ParseImplement<T?>() : default;
+        return dt.HasValue ? GetIsoWeekOfYearImplement(dt.Value).ParseImplement<T?>() : default;
     }
 
     internal static T? TotalMonthImplement<T>(object? input1, object? input2)

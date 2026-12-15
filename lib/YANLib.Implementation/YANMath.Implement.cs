@@ -54,10 +54,10 @@ internal static partial class YANMath
         }
 
         // an integer is already rounded to any number of digits
-        return kind == NumberKind.Decimal ? As<decimal, T>(Normalize(RoundDecimal(As<T, decimal>(input), places, mode))) : input;
+        return kind == NumberKind.Decimal ? As<decimal, T>(RoundDecimal(As<T, decimal>(input), places, mode)) : input;
     }
 
-    internal static T? SqrtImplement<T>(this T? input) => Unary(input, Math.Sqrt);
+    internal static T? SqrtImplement<T>(this T? input) => input is null ? input : IsBinaryFloatingPoint(KindOf<T>()) ? FromDouble<T>(Math.Sqrt(ToDouble(input))) : SqrtObject<T>(input);
 
     internal static T? PowImplement<T>(this T? input, object? power)
     {
@@ -82,10 +82,10 @@ internal static partial class YANMath
 
         if (IsInteger(kind))
         {
-            return TryPowInteger(ToInt128(input), exponent, out var result) ? TryFromInt128(result, out T value) ? value : default : PowDouble<T>(input, exponent);
+            return TryPowInteger(ToInt128(input), exponent, out var result) ? TryFromInt128(result, out T value) ? value : throw ResultOverflow<T>() : PowDouble<T>(input, exponent);
         }
 
-        return TryPowDecimal(As<T, decimal>(input), exponent, out var number) ? As<decimal, T>(Normalize(number)) : PowDouble<T>(input, exponent);
+        return TryPowDecimal(As<T, decimal>(input), exponent, out var number) ? As<decimal, T>(number) : PowDouble<T>(input, exponent);
     }
 
     internal static T? AbsImplement<T>(this T? input) => Exact(input, Math.Abs, Math.Abs, true);
@@ -110,14 +110,16 @@ internal static partial class YANMath
 
     internal static T? LogImplement<T>(this T? input, object? baseValue = null)
         => input is null ? input
-        : !IsBinaryFloatingPoint(KindOf<T>()) ? ((object?)input).LogImplement<T>(baseValue)
+        : !IsBinaryFloatingPoint(KindOf<T>()) ? LogObject<T>(input, baseValue, 0)
         : baseValue is null ? FromDouble<T>(Math.Log(ToDouble(input)))
         : FromDouble<T>(Math.Log(ToDouble(input), baseValue.ParseImplement<double>()));
 
-    internal static T? Log10Implement<T>(this T? input) => Unary(input, Math.Log10);
+    internal static T? Log10Implement<T>(this T? input)
+        => input is null ? input : IsBinaryFloatingPoint(KindOf<T>()) ? FromDouble<T>(Math.Log10(ToDouble(input))) : LogObject<T>(input, null, 10);
 
-    internal static T? Log2Implement<T>(this T? input) => Unary(input, Math.Log2);
+    internal static T? Log2Implement<T>(this T? input)
+        => input is null ? input : IsBinaryFloatingPoint(KindOf<T>()) ? FromDouble<T>(Math.Log2(ToDouble(input))) : LogObject<T>(input, null, 2);
 
     internal static T? ILogBImplement<T>(this T? input)
-        => input is null ? input : IsBinaryFloatingPoint(KindOf<T>()) ? FromDouble<T>(Math.ILogB(ToDouble(input))) : ((object?)input).ILogBImplement<T>();
+        => input is null ? input : IsBinaryFloatingPoint(KindOf<T>()) ? FromDouble<T>(Math.ILogB(ToDouble(input))) : ILogBObject<T>(input);
 }

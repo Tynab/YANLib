@@ -18,16 +18,16 @@ public partial class YANDateTimeTest
     }
 
     [Fact]
-    public void GetWeekOfYear_FirstDayOfYear_ReturnsWeekOne()
+    public void GetWeekOfYear_FirstDayOfYearOnSunday_ReturnsLastIsoWeekOfPreviousYear()
     {
-        // Arrange
+        // Arrange (a Sunday: ISO 8601 puts it in the last week of 2022)
         var input = new DateTime(2023, 1, 1);
 
         // Act
         var result = input.GetWeekOfYear();
 
         // Assert
-        Assert.Equal(1, result);
+        Assert.Equal(52, result);
     }
 
     [Fact]
@@ -44,16 +44,16 @@ public partial class YANDateTimeTest
     }
 
     [Fact]
-    public void GetWeekOfYear_LastDayOfYear_ReturnsLastWeek()
+    public void GetWeekOfYear_LastDayOfYearOnSunday_ReturnsIsoWeek52()
     {
-        // Arrange
+        // Arrange (a Sunday, the end of ISO week 52 of 2023)
         var input = new DateTime(2023, 12, 31);
 
         // Act
         var result = input.GetWeekOfYear();
 
         // Assert
-        Assert.Equal(53, result);
+        Assert.Equal(52, result);
     }
 
     [Fact]
@@ -271,29 +271,23 @@ public partial class YANDateTimeTest
     }
 
     [Fact]
-    public void ChangeTimeZone_NearMinValue_HandlesEdgeCase()
+    public void ChangeTimeZone_NearMinValue_ResultOutOfRange_ThrowsArgumentOutOfRangeException()
     {
         // Arrange
         var input = DateTime.MinValue.AddHours(2);
 
-        // Act
-        var result = input.ChangeTimeZone(0, -3);
-
-        // Assert
-        Assert.Equal(input, result);
+        // Act & Assert (8.x returned the input unchanged)
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => input.ChangeTimeZone(0, -3));
     }
 
     [Fact]
-    public void ChangeTimeZone_NearMaxValue_HandlesEdgeCase()
+    public void ChangeTimeZone_NearMaxValue_ResultOutOfRange_ThrowsArgumentOutOfRangeException()
     {
         // Arrange
         var input = DateTime.MaxValue.AddHours(-2);
 
-        // Act
-        var result = input.ChangeTimeZone(0, 3);
-
-        // Assert
-        Assert.Equal(input, result);
+        // Act & Assert (8.x returned the input unchanged)
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => input.ChangeTimeZone(0, 3));
     }
 
     [Fact]

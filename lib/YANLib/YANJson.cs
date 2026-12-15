@@ -46,10 +46,18 @@ public static partial class YANJson
     /// <typeparam name="T">The type to deserialize the JSON to.</typeparam>
     /// <param name="input">The JSON string to deserialize. If <c>null</c> or whitespace, returns <c>default(T)</c>.</param>
     /// <param name="options">The options to control the deserialization behavior. If <c>null</c>, uses default options with case-insensitive property matching.</param>
-    /// <returns>An object of type <typeparamref name="T"/> deserialized from the JSON string, or <c>default(T)</c> if the input is <c>null</c>, whitespace, or invalid JSON.</returns>
+    /// <returns>
+    /// An object of type <typeparamref name="T"/> deserialized from the JSON string, or <c>default(T)</c> if the input is <c>null</c>, whitespace, or malformed JSON
+    /// (including JSON that does not match <typeparamref name="T"/>).
+    /// </returns>
+    /// <exception cref="NotSupportedException">
+    /// <typeparamref name="T"/> or one of its members cannot be deserialized by <c>System.Text.Json</c>. Only a <see cref="JsonException"/> is turned into
+    /// <c>default(T)</c>; every other exception propagates.
+    /// </exception>
     /// <remarks>
     /// When no options are provided, this method uses a default configuration with case-insensitive property matching.
-    /// If deserialization fails due to invalid JSON or type incompatibility, this method returns <c>default(T)</c> instead of throwing an exception.
+    /// If the JSON is malformed or does not match <typeparamref name="T"/> (a <see cref="JsonException"/>), this method returns <c>default(T)</c> instead of throwing.
+    /// The result is the same for the valid JSON text <c>null</c>; use <see cref="TryDeserialize{T}(string?, out T, JsonSerializerOptions?)"/> to tell them apart.
     /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
@@ -61,13 +69,73 @@ public static partial class YANJson
     /// <typeparam name="T">The type to deserialize the JSON to.</typeparam>
     /// <param name="input">The UTF-8 encoded byte array containing the JSON to deserialize. If <c>null</c>, returns <c>default(T)</c>.</param>
     /// <param name="options">The options to control the deserialization behavior. If <c>null</c>, uses default options with case-insensitive property matching.</param>
-    /// <returns>An object of type <typeparamref name="T"/> deserialized from the JSON byte array, or <c>default(T)</c> if the input is <c>null</c> or invalid JSON.</returns>
+    /// <returns>
+    /// An object of type <typeparamref name="T"/> deserialized from the JSON byte array, or <c>default(T)</c> if the input is <c>null</c> or malformed JSON
+    /// (including an empty array and JSON that does not match <typeparamref name="T"/>).
+    /// </returns>
+    /// <exception cref="NotSupportedException">
+    /// <typeparamref name="T"/> or one of its members cannot be deserialized by <c>System.Text.Json</c>. Only a <see cref="JsonException"/> is turned into
+    /// <c>default(T)</c>; every other exception propagates.
+    /// </exception>
     /// <remarks>
     /// When no options are provided, this method uses a default configuration with case-insensitive property matching.
-    /// If deserialization fails due to invalid JSON or type incompatibility, this method returns <c>default(T)</c> instead of throwing an exception.
+    /// If the JSON is malformed or does not match <typeparamref name="T"/> (a <see cref="JsonException"/>), this method returns <c>default(T)</c> instead of throwing.
+    /// The result is the same for the valid JSON text <c>null</c>; use <see cref="TryDeserializeFromBytes{T}(byte[], out T, JsonSerializerOptions?)"/> to tell them apart.
     /// This method is more efficient than deserializing from a string when working with APIs that provide byte arrays.
     /// </remarks>
     [DebuggerHidden]
     [DebuggerStepThrough]
     public static T? DeserializeFromBytes<T>(this byte[]? input, JsonSerializerOptions? options = null) => input.DeserializeFromBytesImplement<T>(options);
+
+    /// <summary>
+    /// Tries to deserialize a JSON string to an object of type <typeparamref name="T"/>.
+    /// </summary>
+    /// <typeparam name="T">The type to deserialize the JSON to.</typeparam>
+    /// <param name="input">The JSON string to deserialize.</param>
+    /// <param name="result">
+    /// When this method returns <c>true</c>, the deserialized value, which is <c>null</c> (or <c>default(T)</c>) for the JSON text <c>null</c>;
+    /// when it returns <c>false</c>, <c>default(T)</c>.
+    /// </param>
+    /// <param name="options">The options to control the deserialization behavior. If <c>null</c>, uses default options with case-insensitive property matching.</param>
+    /// <returns>
+    /// <c>true</c> if <paramref name="input"/> is valid JSON for <typeparamref name="T"/>; <c>false</c> if it is <c>null</c>, empty, whitespace, or malformed JSON
+    /// (including JSON that does not match <typeparamref name="T"/>).
+    /// </returns>
+    /// <exception cref="NotSupportedException">
+    /// <typeparamref name="T"/> or one of its members cannot be deserialized by <c>System.Text.Json</c>. Only a <see cref="JsonException"/> gives <c>false</c>;
+    /// every other exception propagates.
+    /// </exception>
+    /// <remarks>
+    /// Unlike <see cref="Deserialize{T}(string?, JsonSerializerOptions?)"/>, this method tells malformed JSON (<c>false</c>) apart from the valid JSON text
+    /// <c>null</c> (<c>true</c> with a <c>null</c> result).
+    /// </remarks>
+    [DebuggerHidden]
+    [DebuggerStepThrough]
+    public static bool TryDeserialize<T>(this string? input, out T? result, JsonSerializerOptions? options = null) => input.TryDeserializeImplement(out result, options);
+
+    /// <summary>
+    /// Tries to deserialize a JSON byte array to an object of type <typeparamref name="T"/>.
+    /// </summary>
+    /// <typeparam name="T">The type to deserialize the JSON to.</typeparam>
+    /// <param name="input">The UTF-8 encoded byte array containing the JSON to deserialize.</param>
+    /// <param name="result">
+    /// When this method returns <c>true</c>, the deserialized value, which is <c>null</c> (or <c>default(T)</c>) for the JSON text <c>null</c>;
+    /// when it returns <c>false</c>, <c>default(T)</c>.
+    /// </param>
+    /// <param name="options">The options to control the deserialization behavior. If <c>null</c>, uses default options with case-insensitive property matching.</param>
+    /// <returns>
+    /// <c>true</c> if <paramref name="input"/> is valid JSON for <typeparamref name="T"/>; <c>false</c> if it is <c>null</c>, empty, whitespace, or malformed JSON
+    /// (including JSON that does not match <typeparamref name="T"/>).
+    /// </returns>
+    /// <exception cref="NotSupportedException">
+    /// <typeparamref name="T"/> or one of its members cannot be deserialized by <c>System.Text.Json</c>. Only a <see cref="JsonException"/> gives <c>false</c>;
+    /// every other exception propagates.
+    /// </exception>
+    /// <remarks>
+    /// Unlike <see cref="DeserializeFromBytes{T}(byte[], JsonSerializerOptions?)"/>, this method tells malformed JSON (<c>false</c>) apart from the valid JSON text
+    /// <c>null</c> (<c>true</c> with a <c>null</c> result).
+    /// </remarks>
+    [DebuggerHidden]
+    [DebuggerStepThrough]
+    public static bool TryDeserializeFromBytes<T>(this byte[]? input, out T? result, JsonSerializerOptions? options = null) => input.TryDeserializeFromBytesImplement(out result, options);
 }

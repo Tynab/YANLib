@@ -352,18 +352,20 @@ public partial class YANUnmanagedTest
         {
             { "1", "Value1" },
             { 2, "Value2" },
-            { "3.5", "Value3" }
+            { "3.5", "Value3" },
+            { "4.0", "Value4" }
         };
 
         // Act
         var result = input.Parses<int, string>();
 
-        // Assert ("3.5" is floored to 3 like "3.5".Parse<int>(), it is not rounded up)
+        // Assert ("3.5" has a fractional part, a failed parse (0) like "3.5".Parse<int>() since 9.0; 8.x floored it to 3)
         Assert.NotNull(result);
-        Assert.Equal(3, result.Count);
+        Assert.Equal(4, result.Count);
         Assert.Equal("Value1", result[1]);
         Assert.Equal("Value2", result[2]);
-        Assert.Equal("Value3", result[3]);
+        Assert.Equal("Value3", result[0]);
+        Assert.Equal("Value4", result[4]);
     }
 
     [Fact]
@@ -374,18 +376,20 @@ public partial class YANUnmanagedTest
         {
             { "1", "100" },
             { "2", 200 },
-            { "3", "300.5" }
+            { "3", "300.5" },
+            { "4", "400.0" }
         };
 
         // Act
         var result = input.Parses<int, int>();
 
-        // Assert
+        // Assert ("300.5" has a fractional part, a failed parse (0) since 9.0; 8.x floored it to 300)
         Assert.NotNull(result);
-        Assert.Equal(3, result.Count);
+        Assert.Equal(4, result.Count);
         Assert.Equal(100, result[1]);
         Assert.Equal(200, result[2]);
-        Assert.Equal(300, result[3]);
+        Assert.Equal(0, result[3]);
+        Assert.Equal(400, result[4]);
     }
 
     [Fact]
@@ -513,14 +517,16 @@ public partial class YANUnmanagedTest
     [Fact]
     public void Parses_DuplicateKeysWithOnDuplicate_ResolvesInEnumerationOrder_Collection()
     {
-        // Arrange ("1" and 1 parse to the same int key, and so do "3.2" and "3.7", both floored to 3 where '.' is the decimal separator)
+        // Arrange ("1" and 1 parse to the same int key, and so do "3.0" and 3.0; "3.7" and "x" both fail and become 0)
         var input = new Dictionary<object, object?>
         {
             { "1", "first" },
             { 1, "second" },
-            { "3.2", "a" },
-            { "3.7", "b" },
-            { "5", "single" }
+            { "3.0", "a" },
+            { 3.0, "b" },
+            { "5", "single" },
+            { "3.7", "c" },
+            { "x", "d" }
         };
 
         // Act
@@ -530,9 +536,9 @@ public partial class YANUnmanagedTest
             input.Parses<int, string>(static (stored, incoming) => stored + "+" + incoming)));
 
         // Assert
-        Assert.Equal(new Dictionary<int, string?> { { 1, "first" }, { 3, "a" }, { 5, "single" } }, keepFirst);
-        Assert.Equal(new Dictionary<int, string?> { { 1, "second" }, { 3, "b" }, { 5, "single" } }, keepLast);
-        Assert.Equal(new Dictionary<int, string?> { { 1, "first+second" }, { 3, "a+b" }, { 5, "single" } }, merged);
+        Assert.Equal(new Dictionary<int, string?> { { 1, "first" }, { 3, "a" }, { 5, "single" }, { 0, "c" } }, keepFirst);
+        Assert.Equal(new Dictionary<int, string?> { { 1, "second" }, { 3, "b" }, { 5, "single" }, { 0, "d" } }, keepLast);
+        Assert.Equal(new Dictionary<int, string?> { { 1, "first+second" }, { 3, "a+b" }, { 5, "single" }, { 0, "c+d" } }, merged);
     }
 
     [Fact]
@@ -768,7 +774,7 @@ public partial class YANUnmanagedTest
         Assert.Equal(expected, results.GenericEnumerableFormat);
         Assert.Equal(expected, results.NonGeneric);
         Assert.Equal(expected, results.NonGenericEnumerableFormat);
-        Assert.Equal([15, -225, -1, -1, 3], results.Existing);
+        Assert.Equal(expected, results.Existing);
     }
 
     [Fact]
@@ -811,7 +817,7 @@ public partial class YANUnmanagedTest
     }
 
     [Fact]
-    public void ParsesWith_NullProvider_ReadsCultureOfEnumeratingThread_Collection()
+    public void ParsesWith_NullProvider_IsInvariantOnEveryThread_Collection()
     {
         // Arrange
         var input = new List<object?> { "1.5" };
@@ -820,8 +826,8 @@ public partial class YANUnmanagedTest
         var (withNull, withCurrent) = WithCulture(CultureInfo.InvariantCulture, () => (input.ParsesWith<double>(null, 0d), input.ParsesWith<double>(CultureInfo.CurrentCulture, 0d)));
         var (enumeratedNull, enumeratedCurrent) = WithCulture(new CultureInfo("de-DE"), () => (withNull?.ToList(), withCurrent?.ToList()));
 
-        // Assert (a null provider behaves like Parses; an explicit provider is fixed when ParsesWith is called)
-        Assert.Equal([15d], enumeratedNull);
+        // Assert (a null provider behaves like Parses, invariant since 9.0, where 8.x read de-DE: 15; an explicit provider is fixed when ParsesWith is called)
+        Assert.Equal([1.5], enumeratedNull);
         Assert.Equal([1.5], enumeratedCurrent);
     }
 

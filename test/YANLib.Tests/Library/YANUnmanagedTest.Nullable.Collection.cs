@@ -438,9 +438,10 @@ public partial class YANUnmanagedTest
         Assert.Contains(100, group1);
         Assert.Contains(200, group1);
 
+        // "300.5" has a fractional part, which is a failed parse (0) since 9.0 (8.x floored it to 300)
         var group2 = result[2].ToList();
         Assert.Equal(2, group2.Count);
-        Assert.Contains(300, group2);
+        Assert.Contains(0, group2);
         Assert.Contains(400, group2);
     }
 
@@ -677,11 +678,11 @@ public partial class YANUnmanagedTest
         Assert.Equal([1.5, null, null, 2.5], results.Generic);
         Assert.Equal([1.5, null, null, 2.5], results.NonGeneric);
         Assert.Equal(["1.5", "abc", null, "2.5"], results.Text);
-        Assert.Equal(["1.5", "abc", null, "2,5"], results.ExistingText);
+        Assert.Equal(["1.5", "abc", null, "2.5"], results.ExistingText);
     }
 
     [Fact]
-    public void ParsesWith_FractionalStringForInteger_FloorsLikeParses_NullableCollection()
+    public void ParsesWith_FractionalStringForInteger_FailsLikeParses_NullableCollection()
     {
         // Arrange
         var input = new List<object?> { "3.7", "-3.5", "x" };
@@ -689,13 +690,13 @@ public partial class YANUnmanagedTest
         // Act
         var (floored, nullable) = WithCulture(new CultureInfo("de-DE"), () => (input.ParsesWith<int>(CultureInfo.InvariantCulture)?.ToList(), input.ParsesWith<int?>(CultureInfo.InvariantCulture)?.ToList()));
 
-        // Assert
-        Assert.Equal([3, -4, 0], floored);
+        // Assert (8.x floored for int: 3, -4)
+        Assert.Equal([0, 0, 0], floored);
         Assert.Equal([null, null, null], nullable);
     }
 
     [Fact]
-    public void ParsesWith_NullProvider_ReadsCultureOfEnumeratingThread_NullableCollection()
+    public void ParsesWith_NullProvider_IsInvariantOnEveryThread_NullableCollection()
     {
         // Arrange
         var input = new ArrayList { "1.5" };
@@ -704,8 +705,8 @@ public partial class YANUnmanagedTest
         var (withNull, withCurrent) = WithCulture(CultureInfo.InvariantCulture, () => (input.ParsesWith<double?>(null), input.ParsesWith<double?>(CultureInfo.CurrentCulture)));
         var (enumeratedNull, enumeratedCurrent) = WithCulture(new CultureInfo("de-DE"), () => (withNull?.ToList(), withCurrent?.ToList()));
 
-        // Assert (a null provider behaves like Parses; an explicit provider is fixed when ParsesWith is called)
-        Assert.Equal([15d], enumeratedNull);
+        // Assert (a null provider behaves like Parses, invariant since 9.0, where 8.x read de-DE: 15; an explicit provider is fixed when ParsesWith is called)
+        Assert.Equal([1.5], enumeratedNull);
         Assert.Equal([1.5], enumeratedCurrent);
     }
 

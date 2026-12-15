@@ -134,37 +134,37 @@ internal static partial class YANText
 
     #region Null
 
-    internal static bool AllNullImplement(this IEnumerable<string?>? input) => input.IsNotNullEmptyImplement() && !input.Any(static x => x is not null);
+    internal static bool AllNullImplement(this IEnumerable<string?>? input) => input.IsNotEmptyAndAllSinglePassImplement(static x => x is null);
 
-    internal static bool AnyNullImplement(this IEnumerable<string?>? input) => input.IsNotNullEmptyImplement() && input.Any(static x => x is null);
+    internal static bool AnyNullImplement(this IEnumerable<string?>? input) => input.AnySinglePassImplement(static x => x is null);
 
-    internal static bool AllNotNullImplement(this IEnumerable<string?>? input) => input.IsNotNullEmptyImplement() && !input.Any(static x => x is null);
+    internal static bool AllNotNullImplement(this IEnumerable<string?>? input) => input.IsNotEmptyAndAllSinglePassImplement(static x => x is not null);
 
-    internal static bool AnyNotNullImplement(this IEnumerable<string?>? input) => input.IsNotNullEmptyImplement() && input.Any(static x => x is not null);
+    internal static bool AnyNotNullImplement(this IEnumerable<string?>? input) => input.AnySinglePassImplement(static x => x is not null);
 
     #endregion
 
     #region NullEmpty
 
-    internal static bool AllNullEmptyImplement(this IEnumerable<string?>? input) => input.IsNotNullEmptyImplement() && !input.Any(static x => x.IsNotNullEmptyImplement());
+    internal static bool AllNullEmptyImplement(this IEnumerable<string?>? input) => input.IsNotEmptyAndAllSinglePassImplement(static x => x.IsNullEmptyImplement());
 
-    internal static bool AnyNullEmptyImplement(this IEnumerable<string?>? input) => input.IsNotNullEmptyImplement() && input.Any(static x => x.IsNullEmptyImplement());
+    internal static bool AnyNullEmptyImplement(this IEnumerable<string?>? input) => input.AnySinglePassImplement(static x => x.IsNullEmptyImplement());
 
-    internal static bool AllNotNullEmptyImplement(this IEnumerable<string?>? input) => input.IsNotNullEmptyImplement() && !input.Any(static x => x.IsNullEmptyImplement());
+    internal static bool AllNotNullEmptyImplement(this IEnumerable<string?>? input) => input.IsNotEmptyAndAllSinglePassImplement(static x => x.IsNotNullEmptyImplement());
 
-    internal static bool AnyNotNullEmptyImplement(this IEnumerable<string?>? input) => input.IsNotNullEmptyImplement() && input.Any(static x => x.IsNotNullEmptyImplement());
+    internal static bool AnyNotNullEmptyImplement(this IEnumerable<string?>? input) => input.AnySinglePassImplement(static x => x.IsNotNullEmptyImplement());
 
     #endregion
 
     #region NullWhiteSpace
 
-    internal static bool AllNullWhiteSpaceImplement(this IEnumerable<string?>? input) => input.IsNotNullEmptyImplement() && !input.Any(static x => x.IsNotNullWhiteSpaceImplement());
+    internal static bool AllNullWhiteSpaceImplement(this IEnumerable<string?>? input) => input.IsNotEmptyAndAllSinglePassImplement(static x => x.IsNullWhiteSpaceImplement());
 
-    internal static bool AnyNullWhiteSpaceImplement(this IEnumerable<string?>? input) => input.IsNotNullEmptyImplement() && input.Any(static x => x.IsNullWhiteSpaceImplement());
+    internal static bool AnyNullWhiteSpaceImplement(this IEnumerable<string?>? input) => input.AnySinglePassImplement(static x => x.IsNullWhiteSpaceImplement());
 
-    internal static bool AllNotNullWhiteSpaceImplement(this IEnumerable<string?>? input) => input.IsNotNullEmptyImplement() && !input.Any(static x => x.IsNullWhiteSpaceImplement());
+    internal static bool AllNotNullWhiteSpaceImplement(this IEnumerable<string?>? input) => input.IsNotEmptyAndAllSinglePassImplement(static x => x.IsNotNullWhiteSpaceImplement());
 
-    internal static bool AnyNotNullWhiteSpaceImplement(this IEnumerable<string?>? input) => input.IsNotNullEmptyImplement() && input.Any(static x => x.IsNotNullWhiteSpaceImplement());
+    internal static bool AnyNotNullWhiteSpaceImplement(this IEnumerable<string?>? input) => input.AnySinglePassImplement(static x => x.IsNotNullWhiteSpaceImplement());
 
     #endregion
 
@@ -203,7 +203,7 @@ internal static partial class YANText
     }
 
     internal static IEnumerable<string?>? LowersImplement(this IEnumerable<string?>? input)
-        => input.IsNullEmptyImplement() ? input : input.Select(static x => x.LowerImplement());
+        => input.TryStartSinglePassImplement(out var source) ? source.Select(static x => x.LowerImplement()) : input;
 
     internal static void LowerInvariantImplement(this List<string?>? input)
     {
@@ -226,7 +226,7 @@ internal static partial class YANText
     }
 
     internal static IEnumerable<string?>? LowerInvariantsImplement(this IEnumerable<string?>? input)
-        => input.IsNullEmptyImplement() ? input : input.Select(static x => x.LowerInvariantImplement());
+        => input.TryStartSinglePassImplement(out var source) ? source.Select(static x => x.LowerInvariantImplement()) : input;
 
     #endregion
 
@@ -253,7 +253,7 @@ internal static partial class YANText
     }
 
     internal static IEnumerable<string?>? UppersImplement(this IEnumerable<string?>? input)
-        => input.IsNullEmptyImplement() ? input : input.Select(static x => x.UpperImplement());
+        => input.TryStartSinglePassImplement(out var source) ? source.Select(static x => x.UpperImplement()) : input;
 
     internal static void UpperInvariantImplement(this List<string?>? input)
     {
@@ -276,7 +276,7 @@ internal static partial class YANText
     }
 
     internal static IEnumerable<string?>? UpperInvariantsImplement(this IEnumerable<string?>? input)
-        => input.IsNullEmptyImplement() ? input : input.Select(static x => x.UpperInvariantImplement());
+        => input.TryStartSinglePassImplement(out var source) ? source.Select(static x => x.UpperInvariantImplement()) : input;
 
     #endregion
 }
